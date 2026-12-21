@@ -1,0 +1,73 @@
+# Тестовая 3D-сцена Bob: настольный стенд (ореховая подставка, лампа, кружка, шестерня)
+# Z вверх, единицы — метры.
+
+# Ореховая столешница-подставка
+plinth = box(0.76, 0.48, 0.032, z0=0)
+  | bevel(vertical, 0.025, segs=6)
+  | bevel(top_rim, 0.005, segs=3)
+  | mat("walnut", roughness=0.42)
+
+# Основание лампы (матовая тёмная керамика + латунное кольцо)
+lamp_base = cyl(0.085, 0.022, segs=48, z0=0.032)
+  | bevel(top_rim, 0.006, segs=4)
+  | move(-0.18, 0.05, 0)
+  | mat(color=(0.14, 0.16, 0.18), roughness=0.35)
+  | smooth()
+
+lamp_collar = cyl(0.026, 0.028, segs=32, z0=0.050)
+  | move(-0.18, 0.05, 0)
+  | mat("brass", roughness=0.22)
+  | smooth()
+
+# Изогнутая латунная стойка лампы
+lamp_arm = tube([
+    (-0.18, 0.05, 0.072),
+    (-0.21, 0.06, 0.24),
+    (-0.16, 0.04, 0.37),
+    (-0.07, 0.01, 0.36)
+  ], r=0.009)
+  | mat("brass", roughness=0.22)
+  | smooth()
+
+# Плафон лампы (конус с полостью)
+_shade_outer = cone(0.078, 0.028, 0.105, segs=48)
+_shade_inner = cone(0.071, 0.022, 0.102, segs=48) | move(0, 0, -0.006)
+lamp_shade = (_shade_outer - _shade_inner)
+  | rot(18, 32, 0)
+  | move(-0.055, 0.002, 0.315)
+  | mat(color=(0.12, 0.28, 0.24), roughness=0.32, metallic=0.1)
+  | smooth()
+
+# Тёплая светящаяся лампа внутри плафона
+lamp_bulb = sphere(0.024, segs=32, rings=16)
+  | move(-0.048, -0.003, 0.300)
+  | mat(color=(1.0, 0.88, 0.65), emission=18)
+  | smooth()
+
+# Керамическая кружка с ручкой (вырез полости ПОСЛЕ добавления ручки — чтобы была герметичной)
+_mug_body = cyl(0.044, 0.098, segs=48, z0=0.032) | bevel(bottom_rim, 0.005, segs=3)
+_mug_handle = arc_tube((0.036, 0, 0.081), 0.028, 0.030, start=-82, end=82, r=0.0065)
+_mug_cavity = cyl(0.038, 0.095, segs=48, z0=0.042)
+mug = (_mug_body + _mug_handle - _mug_cavity)
+  | rot(0, 0, -28)
+  | move(0.14, -0.06, 0)
+  | mat("ceramic", color=(0.90, 0.86, 0.80), roughness=0.18)
+  | smooth()
+
+# Стальная декоративная шестерня с отверстиями облегчения
+_gear_ring = cyl(0.068, 0.016, segs=64, z0=0.032) | bevel(top_rim, 0.002, segs=2)
+_tooth = box(0.014, 0.016, 0.016, z0=0.032) | move(0.070, 0, 0) | radial(16, axis=z)
+_gear_hub = cyl(0.024, 0.024, segs=48, z0=0.032) | bevel(top_rim, 0.002, segs=2)
+_gear_bore = cyl(0.011, 0.040, segs=32, z0=0.025)
+_gear_holes = cyl(0.010, 0.040, segs=24, z0=0.025) | move(0.044, 0, 0) | radial(6, axis=z)
+steel_gear = (_gear_ring + _tooth + _gear_hub - _gear_bore - _gear_holes)
+  | move(0.02, 0.11, 0)
+  | mat("brushed_steel", roughness=0.26)
+  | smooth()
+
+# Свет и камера (продуктовый рендер)
+light("area", at=(-0.9, -1.1, 1.3), look=(0, 0, 0.14), power=320, size=0.8)
+light("area", at=(1.1, -0.6, 0.9), look=(0, 0, 0.12), power=140, size=0.9)
+light("point", at=(-0.03, -0.01, 0.27), power=12)
+camera((0.52, -0.78, 0.42), (-0.01, 0.02, 0.14), fov=36)
+render(size=(960, 540), spp=48)
