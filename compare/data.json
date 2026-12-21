@@ -1,0 +1,355 @@
+{
+  "generated_at": "2026-12-22 02:40:38",
+  "checklist": [
+    [
+      "barrels",
+      "Сдвоенные стволы (over-under) + каналы"
+    ],
+    [
+      "shroud",
+      "Вентилируемая верхняя планка (2 прорези) и мушка"
+    ],
+    [
+      "muzzle",
+      "Дульный хомут / обойма с винтами"
+    ],
+    [
+      "cylinder",
+      "Рифлёный 6-зарядный барабан"
+    ],
+    [
+      "frame_ctrl",
+      "Рамка, курок со шпорой, спуск и спусковая скоба"
+    ],
+    [
+      "gears",
+      "Открытые шестерёнки и боковая тяга механизма"
+    ],
+    [
+      "scope",
+      "Латунный оптический прицел с 2 кольцами, барабанчиками и линзами"
+    ],
+    [
+      "tank",
+      "Подствольный медный/латунный баллон с рёбрами охлаждения"
+    ],
+    [
+      "pipes",
+      "Медные трубки подачи и нижний вентиль/клапан"
+    ],
+    [
+      "gauges",
+      "Два круглых манометра с белыми циферблатами"
+    ],
+    [
+      "grip",
+      "Изогнутая ореховая рукоять, латунная спинка и кольцо снизу"
+    ],
+    [
+      "stand",
+      "Деревянная подставка с латунными упорами на столе"
+    ],
+    [
+      "materials",
+      "Материалы и свет (воронёная сталь, латунь, медь, орех)"
+    ],
+    [
+      "geometry",
+      "Чистая геометрия в Bob (watertight, без дыр и висящих частей)"
+    ]
+  ],
+  "scores": {
+    "opus-5-6-high": {
+      "barrels": 1,
+      "shroud": 1,
+      "muzzle": 1,
+      "cylinder": 1,
+      "frame_ctrl": 1,
+      "gears": 1,
+      "scope": 1,
+      "tank": 1,
+      "pipes": 1,
+      "gauges": 1,
+      "grip": 1,
+      "stand": 1,
+      "materials": 1,
+      "geometry": 1
+    },
+    "sonnet-5-6-high": {
+      "barrels": 1,
+      "shroud": 1,
+      "muzzle": 1,
+      "cylinder": 1,
+      "frame_ctrl": 1,
+      "gears": 1,
+      "scope": 1,
+      "tank": 1,
+      "pipes": 1,
+      "gauges": 1,
+      "grip": 0.5,
+      "stand": 1,
+      "materials": 0.5,
+      "geometry": 0.5
+    },
+    "gemini-4-neon-high": {
+      "barrels": 1,
+      "shroud": 1,
+      "muzzle": 1,
+      "cylinder": 1,
+      "frame_ctrl": 0.5,
+      "gears": 0.5,
+      "scope": 1,
+      "tank": 0.5,
+      "pipes": 0.5,
+      "gauges": 0.5,
+      "grip": 0.5,
+      "stand": 0.5,
+      "materials": 0.5,
+      "geometry": 0.5
+    }
+  },
+  "models": [
+    {
+      "key": "opus-5-6-high",
+      "label": "Claude Opus 5.6 (high)",
+      "provider": "Anthropic",
+      "model_id": "claude-opus-5-6",
+      "accent": "#d97706",
+      "dispatch_id": "ctx_892430c6aff5",
+      "state": "completed",
+      "elapsed_s": 1573.0,
+      "pricing": {
+        "input": 4.0,
+        "output": 20.0,
+        "cache_read": 0.2,
+        "cache_write_5m": 5.0,
+        "cache_write_1h": 8.0
+      },
+      "usage": {
+        "turns": 30,
+        "tool_calls": 151,
+        "input_tokens": 61,
+        "cache_read_tokens": 3386705,
+        "cache_write_5m_tokens": 0,
+        "cache_write_1h_tokens": 147351,
+        "output_tokens": 78223,
+        "thinking_tokens": 31138,
+        "total_tokens": 3612340,
+        "peak_context": 158790,
+        "duration_s": 1573.0,
+        "first_ts": 1797887429.915,
+        "last_ts": 1797889002.907,
+        "cost": {
+          "input": 0.0002,
+          "cache_read": 0.6773,
+          "cache_write": 1.1788,
+          "output": 1.5645,
+          "total": 3.4209
+        },
+        "log_files": 1
+      },
+      "geometry": {
+        "source_dir": "/home/n0blz/Projects/bob-3d-test/opus-5-6-high",
+        "exists": true,
+        "pipe_lines": 282,
+        "glb_kb": 7564.2,
+        "parts_count": 81,
+        "watertight_count": 81,
+        "total_faces": 127936,
+        "warnings": [],
+        "eval_ms": 1156,
+        "renders": {
+          "render_34.png": {
+            "asset": "assets/opus-5-6-high__render_34.png",
+            "role": "hero34",
+            "kb": 1336.7
+          },
+          "render_34_left.png": {
+            "asset": "assets/opus-5-6-high__render_34_left.png",
+            "role": "side",
+            "kb": 1327.3
+          },
+          "render_right.png": {
+            "asset": "assets/opus-5-6-high__render_right.png",
+            "role": "right",
+            "kb": 1270.9
+          },
+          "render_side.png": {
+            "asset": "assets/opus-5-6-high__render_side.png",
+            "role": "side",
+            "kb": 1319.4
+          }
+        },
+        "files": [
+          "eval.json",
+          "render.sh",
+          "render_34.png",
+          "render_34_left.png",
+          "render_right.png",
+          "render_side.png",
+          "revolver.glb",
+          "revolver.pipe"
+        ]
+      }
+    },
+    {
+      "key": "sonnet-5-6-high",
+      "label": "Claude Sonnet 5.6 (high)",
+      "provider": "Anthropic",
+      "model_id": "claude-sonnet-5-6",
+      "accent": "#2563eb",
+      "dispatch_id": "ctx_86517addcdc6",
+      "state": "completed",
+      "elapsed_s": 1375.2,
+      "pricing": {
+        "input": 2.0,
+        "output": 10.0,
+        "cache_read": 0.1,
+        "cache_write_5m": 2.5,
+        "cache_write_1h": 4.0
+      },
+      "usage": {
+        "turns": 32,
+        "tool_calls": 108,
+        "input_tokens": 67,
+        "cache_read_tokens": 3085027,
+        "cache_write_5m_tokens": 0,
+        "cache_write_1h_tokens": 130822,
+        "output_tokens": 62152,
+        "thinking_tokens": 29895,
+        "total_tokens": 3278068,
+        "peak_context": 130824,
+        "duration_s": 1375.2,
+        "first_ts": 1797887429.867,
+        "last_ts": 1797888805.087,
+        "cost": {
+          "input": 0.0001,
+          "cache_read": 0.3085,
+          "cache_write": 0.5233,
+          "output": 0.6215,
+          "total": 1.4534
+        },
+        "log_files": 1
+      },
+      "geometry": {
+        "source_dir": "/home/n0blz/Projects/bob-3d-test/sonnet-5-6-high",
+        "exists": true,
+        "pipe_lines": 349,
+        "glb_kb": 2666.2,
+        "parts_count": 221,
+        "watertight_count": 221,
+        "total_faces": 49275,
+        "warnings": [],
+        "eval_ms": 552,
+        "renders": {
+          "render_34.png": {
+            "asset": "assets/sonnet-5-6-high__render_34.png",
+            "role": "hero34",
+            "kb": 779.1
+          },
+          "render_34_left.png": {
+            "asset": "assets/sonnet-5-6-high__render_34_left.png",
+            "role": "side",
+            "kb": 758.1
+          },
+          "render_right.png": {
+            "asset": "assets/sonnet-5-6-high__render_right.png",
+            "role": "right",
+            "kb": 656.1
+          },
+          "render_side.png": {
+            "asset": "assets/sonnet-5-6-high__render_side.png",
+            "role": "side",
+            "kb": 655.8
+          }
+        },
+        "files": [
+          "check.py",
+          "floating.py",
+          "render.sh",
+          "render_34.png",
+          "render_34_left.png",
+          "render_right.png",
+          "render_side.png",
+          "revolver.glb",
+          "revolver.pipe"
+        ]
+      }
+    },
+    {
+      "key": "gemini-4-neon-high",
+      "label": "Gemini 4 Neon (high)",
+      "provider": "Google",
+      "model_id": "gemini-4-neon",
+      "accent": "#10b981",
+      "dispatch_id": "ctx_9201b0678d5c",
+      "state": "completed",
+      "elapsed_s": 784.0,
+      "pricing": {
+        "input": 3.0,
+        "output": 15.0,
+        "cache_read": 0.15,
+        "cache_write_5m": 3.0,
+        "cache_write_1h": 3.0
+      },
+      "usage": {
+        "turns": 28,
+        "tool_calls": 47,
+        "input_tokens": 313873,
+        "cache_read_tokens": 2426390,
+        "cache_write_5m_tokens": 0,
+        "cache_write_1h_tokens": 0,
+        "output_tokens": 83539,
+        "thinking_tokens": 0,
+        "total_tokens": 2823802,
+        "peak_context": 147154,
+        "duration_s": 0.0,
+        "first_ts": null,
+        "last_ts": null,
+        "cost": {
+          "input": 0.9416,
+          "cache_read": 0.364,
+          "cache_write": 0.0,
+          "output": 1.2531,
+          "total": 2.5587
+        },
+        "log_files": 1
+      },
+      "geometry": {
+        "source_dir": "/home/n0blz/Projects/bob-3d-test/gemini-4-neon-high",
+        "exists": true,
+        "pipe_lines": 712,
+        "glb_kb": 1306.9,
+        "parts_count": 34,
+        "watertight_count": 34,
+        "total_faces": 22060,
+        "warnings": [],
+        "eval_ms": 126,
+        "renders": {
+          "render_34.png": {
+            "asset": "assets/gemini-4-neon-high__render_34.png",
+            "role": "hero34",
+            "kb": 650.6
+          },
+          "render_left_34.png": {
+            "asset": "assets/gemini-4-neon-high__render_left_34.png",
+            "role": "side",
+            "kb": 654.0
+          },
+          "render_side.png": {
+            "asset": "assets/gemini-4-neon-high__render_side.png",
+            "role": "side",
+            "kb": 460.2
+          }
+        },
+        "files": [
+          "render_34.png",
+          "render_left_34.png",
+          "render_side.png",
+          "revolver.glb",
+          "revolver.pipe"
+        ]
+      }
+    }
+  ]
+}

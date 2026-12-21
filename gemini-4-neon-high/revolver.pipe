@@ -1,0 +1,712 @@
+# Steampunk Dual-Barrel Scoped Revolver (Bob-Pipe)
+# Coordinate system: metres, Z up, -X forward (muzzle), +X rear (grip), -Y left side, +Y right side.
+# Cylinder center at (0, 0, 0.146). Tabletop surface at Z = 0.0.
+# Camera modes via --set view_mode=0 (3/4 front-right hero), 1 (left side profile), 2 (3/4 front-left).
+
+view_mode = 0
+
+# ============================================================================
+# SHARED MATERIAL HELPERS (photoreal antique blued steel, aged brass, copper, walnut)
+# ============================================================================
+def gunmetal(m) = mat(m, "steel", color="#3f444c", metallic=0.88, roughness=0.30, wear=0.38, dirt=0.40, rough_var=0.28, edge=(0.66, 0.69, 0.74), round=0.0004)
+def dark_steel(m) = mat(m, "steel", color="#292c32", metallic=0.88, roughness=0.36, wear=0.28, dirt=0.44, rough_var=0.22, edge=(0.52, 0.55, 0.60), round=0.0003)
+def bright_steel(m) = mat(m, "brushed_steel", color="#767c85", metallic=0.92, roughness=0.26, wear=0.28, dirt=0.32, aniso=0.48, round=0.0003)
+def aged_brass(m) = mat(m, "brass", color="#96763f", metallic=0.90, roughness=0.31, wear=0.42, dirt=0.48, rough_var=0.32, aniso=0.38, edge=(0.92, 0.80, 0.52), round=0.0004)
+def satin_brass(m) = mat(m, "brass", color="#ad8a4b", metallic=0.92, roughness=0.25, wear=0.30, dirt=0.35, rough_var=0.22, aniso=0.42, edge=(0.96, 0.86, 0.58), round=0.0003)
+def aged_copper(m) = mat(m, "copper", color="#9c512d", metallic=0.92, roughness=0.28, wear=0.34, dirt=0.40, rough_var=0.26, aniso=0.38, edge=(0.98, 0.68, 0.48), round=0.0003)
+def walnut_grip(m) = mat(m, color="#462614", color2="#261208", shader="wood", scale=12, bump=0.35, roughness=0.38, clearcoat=0.22, dirt=0.28, round=0.0005)
+def walnut_checkered(m) = mat(m, color="#30180c", color2="#160a04", shader="checker", scale=720, bump=2.8, roughness=0.64, dirt=0.38, round=0.0003)
+def walnut_plinth(m) = mat(m, color="#4e2d18", color2="#2e180b", shader="wood", scale=9, bump=0.25, roughness=0.36, clearcoat=0.18, dirt=0.20, round=0.0004)
+def bench_wood(m) = mat(m, color="#5c3d24", color2="#3b2413", shader="wood", scale=5.0, bump=0.45, roughness=0.68, wear=0.34, dirt=0.28)
+def scope_glass(m) = mat(m, "glass", color="#497d8f", transmission=0.84, ior=1.52, roughness=0.025)
+def gauge_glass(m) = mat(m, "glass", color="#e0ebef", transmission=0.90, ior=1.50, roughness=0.025)
+def dial_face(m) = mat(m, color="#d8cfb8", roughness=0.85, metallic=0.0, dirt=0.18)
+def matte_black(m) = mat(m, color="#060708", roughness=0.88, metallic=0.0)
+
+# Helper: side-profile extrusion in (X, Z), centered on Y=0 with thickness ty
+def profile_xz(pts, ty) = extrude2d(pts, -ty / 2, ty / 2) | rot(90, 0, 0)
+
+# Helper: hex nut along X or Z axis at (x, y, z)
+def hex_x(r, h, x, y, z) = polygon(6, r, h) | rot(0, 90, 0) | move(x, y, z)
+def hex_z(r, h, x, y, z) = polygon(6, r, h) | move(x, y, z)
+
+# Helper: slotted screw head along Y axis (side=-1 left, +1 right)
+def screw_y(r, h, x, y, z, side=1) = (
+  cyl(r, h, segs=18) | rot(90, 0, 0) | move(x, y, z)
+  | cut(box(r * 1.6, h * 0.7, r * 0.34, at=(x, y + side * h * 0.36, z)))
+)
+
+# ============================================================================
+# 1. DUAL OVER-AND-UNDER BARRELS, VENTILATED TOP RIB, MUZZLE CLAMP & SIGHT
+# ============================================================================
+# Upper barrel axis Z=0.158, Lower barrel axis Z=0.133, muzzle at X=-0.194
+_b_up_outer = cyl(0.0114, 0.164, segs=48) | rot(0, 90, 0) | move(-0.112, 0, 0.158)
+_b_lo_outer = cyl(0.0114, 0.164, segs=48) | rot(0, 90, 0) | move(-0.112, 0, 0.133)
+_b_web = box(0.156, 0.014, 0.025, at=(-0.110, 0, 0.1455))
+_b_up_bore = cyl(0.0068, 0.160, segs=36) | rot(0, 90, 0) | move(-0.120, 0, 0.158)
+_b_lo_bore = cyl(0.0068, 0.160, segs=36) | rot(0, 90, 0) | move(-0.120, 0, 0.133)
+
+# Muzzle crowns (chamfered recess at X=-0.194)
+_b_up_crown = cone(0.0085, 0.0066, 0.004, segs=36) | rot(0, 90, 0) | move(-0.193, 0, 0.158)
+_b_lo_crown = cone(0.0085, 0.0066, 0.004, segs=36) | rot(0, 90, 0) | move(-0.193, 0, 0.133)
+
+# Ventilated top rib along upper barrel (X=-0.186..-0.056, Z=0.166..0.181)
+_rib_solid = profile_xz([
+  (-0.186, 0.166), (-0.056, 0.166), (-0.056, 0.181),
+  (-0.184, 0.181), (-0.186, 0.178)
+], 0.0142)
+
+# Sleek ramped front sight blade
+_front_sight = profile_xz([
+  (-0.184, 0.180), (-0.172, 0.180), (-0.177, 0.1885), (-0.183, 0.1885)
+], 0.0042)
+
+# Two long ventilation stadium slots cut through the top rib
+def rib_slot(x0, x1, zc, rh) = (
+  box(x1 - x0 - rh * 2, 0.030, rh * 2, at=((x0 + x1) / 2, 0, zc))
+  + (cyl(rh, 0.030, segs=18) | rot(90, 0, 0) | move(x0 + rh, 0, zc))
+  + (cyl(rh, 0.030, segs=18) | rot(90, 0, 0) | move(x1 - rh, 0, zc))
+)
+_rib_cuts = rib_slot(-0.162, -0.118, 0.1735, 0.0034) + rib_slot(-0.109, -0.068, 0.1735, 0.0034)
+
+# Front muzzle clamp collar wrapping both barrels (X=-0.185..-0.167)
+_clamp_up = cyl(0.0134, 0.018, segs=44) | rot(0, 90, 0) | move(-0.176, 0, 0.158)
+_clamp_lo = cyl(0.0134, 0.018, segs=44) | rot(0, 90, 0) | move(-0.176, 0, 0.133)
+_clamp_mid = box(0.018, 0.0255, 0.025, at=(-0.176, 0, 0.1455))
+_clamp_top = box(0.018, 0.0175, 0.012, at=(-0.176, 0, 0.171))
+_clamp_lug = cyl(0.0048, 0.008, segs=20) | move(-0.176, 0, 0.118)
+_muzzle_clamp = _clamp_up + _clamp_lo + _clamp_mid + _clamp_top + _clamp_lug
+
+# Rear barrel breech shroud / receiver block (X=-0.072..-0.028)
+_breech_block = (
+  box(0.044, 0.0285, 0.056, at=(-0.050, 0, 0.148))
+  | bevel(vertical, 0.0028, segs=3)
+  | cut(box(0.028, 0.038, 0.014, at=(-0.050, 0, 0.117)))
+)
+
+# Combine barrel assembly as one watertight steel unit
+barrel_assembly = (
+  _b_up_outer + _b_lo_outer + _b_web
+  + _rib_solid + _front_sight
+  + _muzzle_clamp + _breech_block
+  - _rib_cuts - _b_up_bore - _b_lo_bore - _b_up_crown - _b_lo_crown
+) | gunmetal() | smooth()
+
+# Dark matte plugs deep inside bores so muzzles look pitch dark inside
+bore_interiors = join([
+  cyl(0.0066, 0.004, segs=24) | rot(0, 90, 0) | move(-0.158, 0, 0.158),
+  cyl(0.0066, 0.004, segs=24) | rot(0, 90, 0) | move(-0.158, 0, 0.133),
+]) | matte_black()
+
+# Muzzle clamp & breech steel side screws
+barrel_screws = join([
+  screw_y(0.0026, 0.0028, -0.176, -0.0132, 0.165, -1),
+  screw_y(0.0026, 0.0028, -0.176, -0.0132, 0.1455, -1),
+  screw_y(0.0026, 0.0028, -0.176,  0.0132, 0.165,  1),
+  screw_y(0.0026, 0.0028, -0.176,  0.0132, 0.1455, 1),
+  screw_y(0.0028, 0.0028, -0.063, -0.0142, 0.158, -1),
+  screw_y(0.0028, 0.0028, -0.063, -0.0142, 0.134, -1),
+  screw_y(0.0028, 0.0028, -0.063,  0.0142, 0.158,  1),
+  screw_y(0.0028, 0.0028, -0.063,  0.0142, 0.134,  1),
+  screw_y(0.0024, 0.0028, -0.040,  0.0142, 0.158,  1),
+]) | bright_steel() | smooth()
+
+# ============================================================================
+# 2. FLUTED 6-CHAMBER REVOLVER CYLINDER
+# ============================================================================
+_cyl_profile = [
+  (0.004, -0.025),
+  (0.0225, -0.025),
+  (0.0246, -0.0225),
+  (0.0246,  0.0225),
+  (0.0230,  0.0245),
+  (0.0165,  0.0245),
+  (0.0165,  0.0260),
+  (0.004,   0.0260),
+]
+_cyl_blank = revolve(_cyl_profile, segs=64) | rot(0, 90, 0) | move(0, 0, 0.146)
+
+def flute_at(ang) = (
+  (cyl(0.0074, 0.033, segs=28) | rot(0, 90, 0) | move(-0.002, 0, 0))
+  + sphere(0.0074, segs=22, rings=12, at=(-0.0185, 0, 0))
+  + sphere(0.0074, segs=22, rings=12, at=( 0.0145, 0, 0))
+) | move(0, 0.0273 * cos(radians(ang)), 0.146 + 0.0273 * sin(radians(ang)))
+
+def chamber_at(ang) = (
+  cyl(0.0056, 0.010, segs=20) | rot(0, 90, 0)
+  | move(-0.022, 0.0142 * cos(radians(ang)), 0.146 + 0.0142 * sin(radians(ang)))
+)
+
+_flute_cuts = join([flute_at(i * 60 + 30) for i in range(6)])
+_chamber_cuts = join([chamber_at(i * 60) for i in range(6)])
+_cyl_stop_notches = join([
+  box(0.006, 0.0045, 0.0045)
+  | rot(i * 60, 0, 0)
+  | move(0.019, 0.0243 * cos(radians(i * 60)), 0.146 + 0.0243 * sin(radians(i * 60)))
+  for i in range(6)
+])
+_cyl_arbor = cyl(0.0045, 0.064, segs=24) | rot(0, 90, 0) | move(0, 0, 0.146)
+
+cylinder = (_cyl_blank + _cyl_arbor - _flute_cuts - _chamber_cuts - _cyl_stop_notches)
+  | gunmetal() | smooth()
+
+# ============================================================================
+# 3. REVOLVER FRAME (RECEIVER), TOP STRAP, RECOIL SHIELD, TRIGGER GUARD
+# ============================================================================
+_frame_outer = profile_xz([
+  (-0.062, 0.175),
+  (-0.062, 0.181),
+  ( 0.039, 0.181),
+  ( 0.044, 0.176),
+  ( 0.047, 0.163),
+  ( 0.056, 0.151),
+  ( 0.069, 0.144),
+  ( 0.084, 0.139),
+  ( 0.089, 0.132),
+  ( 0.079, 0.116),
+  ( 0.064, 0.104),
+  ( 0.046, 0.099),
+  ( 0.010, 0.103),
+  (-0.036, 0.107),
+  (-0.036, 0.175)
+], 0.0265)
+
+_cyl_window = box(0.054, 0.045, 0.053, at=(0.0, 0, 0.146))
+_hammer_slot = box(0.026, 0.0085, 0.032, at=(0.043, 0, 0.170))
+
+_top_rail_front = box(0.022, 0.022, 0.005, at=(-0.050, 0, 0.183))
+_top_rail_rear = box(0.022, 0.022, 0.005, at=( 0.018, 0, 0.183))
+
+_recoil_shield = cyl(0.0255, 0.011, segs=44) | rot(0, 90, 0) | move(0.0315, 0, 0.146)
+  | intersect(box(0.018, 0.032, 0.052, at=(0.0315, 0, 0.146)))
+
+_tg_outer = profile_xz([
+  (-0.006, 0.106),
+  (-0.008, 0.094),
+  (-0.004, 0.081),
+  ( 0.004, 0.073),
+  ( 0.015, 0.0695),
+  ( 0.032, 0.0695),
+  ( 0.043, 0.0725),
+  ( 0.050, 0.066),
+  ( 0.056, 0.056),
+  ( 0.059, 0.0575),
+  ( 0.055, 0.069),
+  ( 0.049, 0.079),
+  ( 0.051, 0.094),
+  ( 0.053, 0.104)
+], 0.0085)
+_tg_inner = profile_xz([
+  ( 0.000, 0.103),
+  ( 0.001, 0.086),
+  ( 0.008, 0.077),
+  ( 0.017, 0.074),
+  ( 0.032, 0.074),
+  ( 0.040, 0.079),
+  ( 0.044, 0.088),
+  ( 0.045, 0.103)
+], 0.024)
+_trigger_guard = _tg_outer - _tg_inner
+
+_gear_pocket_l = cyl(0.0148, 0.004, segs=32) | rot(90, 0, 0) | move(0.050, -0.0132, 0.125)
+_gear_pocket_r = cyl(0.0124, 0.004, segs=32) | rot(90, 0, 0) | move(0.049,  0.0132, 0.127)
+
+frame = (
+  _frame_outer + _recoil_shield + _top_rail_front + _top_rail_rear + _trigger_guard
+  - _cyl_window - _hammer_slot - _gear_pocket_l - _gear_pocket_r
+) | gunmetal() | smooth()
+
+# Sleek curved S-hook hammer spur
+_hammer_body = profile_xz([
+  (0.036, 0.148),
+  (0.046, 0.149),
+  (0.052, 0.160),
+  (0.058, 0.168),
+  (0.067, 0.172),
+  (0.074, 0.176),
+  (0.075, 0.1795),
+  (0.069, 0.179),
+  (0.061, 0.176),
+  (0.053, 0.171),
+  (0.048, 0.175),
+  (0.040, 0.173),
+  (0.035, 0.160)
+], 0.0068)
+hammer = _hammer_body | gunmetal() | smooth()
+
+# Curved crescent trigger inside guard
+_trigger_blade = profile_xz([
+  (0.023, 0.104),
+  (0.030, 0.104),
+  (0.026, 0.092),
+  (0.029, 0.080),
+  (0.024, 0.077),
+  (0.020, 0.088),
+  (0.020, 0.097)
+], 0.0052)
+trigger = _trigger_blade | dark_steel() | smooth()
+
+# ============================================================================
+# 4. STEAMPUNK GEARS, SIDE LINKAGE ROD & FRAME SCREWS
+# ============================================================================
+# Left-side large spoked gear (X=0.050, Y=-0.0136, Z=0.125)
+_lg_gear_raw = gear(16, module=0.00150, h=0.0040, bore=0.0038)
+_lg_gear_holes = join([
+  cyl(0.0025, 0.010, segs=16) | move(0.0072 * cos(radians(i * 72)), 0.0072 * sin(radians(i * 72)), 0.002)
+  for i in range(5)
+])
+_lg_gear = (_lg_gear_raw - _lg_gear_holes) | rot(90, 0, 0) | move(0.050, -0.0136, 0.125)
+
+# Left-side small meshing pinion gear
+_sm_gear_l = gear(10, module=0.00150, h=0.0038, bore=0.0028)
+  | rot(0, 0, 18) | rot(90, 0, 0) | move(0.0355, -0.0138, 0.1380)
+
+# Right-side spoked gear + small meshing pinion (adds rich mechanical detail on right 3/4 view!)
+_gear_r_raw = gear(14, module=0.00148, h=0.0042, bore=0.0036)
+_gear_r_holes = join([
+  cyl(0.0021, 0.010, segs=16) | move(0.0064 * cos(radians(i * 72)), 0.0064 * sin(radians(i * 72)), 0.002)
+  for i in range(5)
+])
+_gear_r = (_gear_r_raw - _gear_r_holes) | rot(-90, 0, 0) | move(0.049, 0.0136, 0.127)
+
+_sm_gear_r = gear(10, module=0.00148, h=0.0038, bore=0.0026)
+  | rot(0, 0, 18) | rot(-90, 0, 0) | move(0.0365, 0.0138, 0.1395)
+
+gears = join([_lg_gear, _sm_gear_l, _gear_r, _sm_gear_r]) | bright_steel() | smooth()
+
+# Brass gear hubs & frame accent screws
+gear_hubs = join([
+  cyl(0.0042, 0.0064, segs=20) | rot(90, 0, 0) | move(0.050, -0.0152, 0.125),
+  cyl(0.0030, 0.0060, segs=18) | rot(90, 0, 0) | move(0.0355, -0.0152, 0.1380),
+  cyl(0.0044, 0.0064, segs=20) | rot(90, 0, 0) | move(0.049,  0.0152, 0.127),
+  cyl(0.0028, 0.0060, segs=18) | rot(90, 0, 0) | move(0.0365, 0.0152, 0.1395),
+  screw_y(0.0026, 0.0026, 0.032, -0.0138, 0.114, -1),
+  screw_y(0.0026, 0.0026, 0.064, -0.0138, 0.112, -1),
+  screw_y(0.0024, 0.0026, 0.072, -0.0138, 0.132, -1),
+  screw_y(0.0026, 0.0026, 0.032,  0.0138, 0.114,  1),
+  screw_y(0.0026, 0.0026, 0.064,  0.0138, 0.112,  1),
+  screw_y(0.0024, 0.0026, 0.072,  0.0138, 0.132,  1),
+]) | aged_brass() | smooth()
+
+# Left-side diagonal mechanical linkage bar & bell-crank
+_link_diag = (
+  box(0.042, 0.0042, 0.0080)
+  | cut(box(0.022, 0.010, 0.0030))
+  | add(cyl(0.0052, 0.0046, segs=20) | rot(90, 0, 0) | move(-0.021, 0, 0))
+  | add(cyl(0.0052, 0.0046, segs=20) | rot(90, 0, 0) | move( 0.021, 0, 0))
+) | rot(0, -40, 0) | move(-0.056, -0.0162, 0.132)
+
+_link_upper = (
+  box(0.024, 0.0040, 0.0068)
+  | add(cyl(0.0045, 0.0045, segs=18) | rot(90, 0, 0) | move(-0.012, 0, 0))
+  | add(cyl(0.0045, 0.0045, segs=18) | rot(90, 0, 0) | move( 0.012, 0, 0))
+) | rot(0, 12, 0) | move(-0.070, -0.0158, 0.144)
+
+# Right-side breech mechanical link bar
+_link_right = (
+  box(0.036, 0.0040, 0.0072)
+  | cut(box(0.018, 0.010, 0.0026))
+  | add(cyl(0.0048, 0.0046, segs=18) | rot(90, 0, 0) | move(-0.018, 0, 0))
+  | add(cyl(0.0048, 0.0046, segs=18) | rot(90, 0, 0) | move( 0.018, 0, 0))
+) | rot(0, 8, 0) | move(-0.052, 0.0158, 0.143)
+
+side_linkage = join([_link_diag, _link_upper, _link_right]) | gunmetal() | smooth()
+
+linkage_pins = join([
+  cyl(0.0026, 0.0072, segs=16) | rot(90, 0, 0) | move(-0.072, -0.0162, 0.1185),
+  cyl(0.0026, 0.0072, segs=16) | rot(90, 0, 0) | move(-0.040, -0.0162, 0.1455),
+  cyl(0.0024, 0.0068, segs=16) | rot(90, 0, 0) | move(-0.082, -0.0158, 0.1465),
+  cyl(0.0024, 0.0068, segs=16) | rot(90, 0, 0) | move(-0.070,  0.0158, 0.1455),
+  cyl(0.0024, 0.0068, segs=16) | rot(90, 0, 0) | move(-0.034,  0.0158, 0.1405),
+]) | satin_brass() | smooth()
+
+# ============================================================================
+# 5. UPPER BRASS TELESCOPIC SCOPE, STEEL MOUNT RINGS, TURRETS & LENSES
+# ============================================================================
+_scope_z = 0.2075
+_scope_profile = [
+  (0.0145, -0.094),
+  (0.0168, -0.107),
+  (0.0195, -0.107),
+  (0.0199, -0.105),
+  (0.0199, -0.089),
+  (0.0192, -0.087),
+  (0.0192, -0.079),
+  (0.0178, -0.076),
+  (0.0122, -0.062),
+  (0.0122, -0.025),
+  (0.0148, -0.023),
+  (0.0148,  0.001),
+  (0.0122,  0.003),
+  (0.0122,  0.036),
+  (0.0156,  0.038),
+  (0.0164,  0.041),
+  (0.0164,  0.052),
+  (0.0152,  0.054),
+  (0.0152,  0.062),
+  (0.0166,  0.066),
+  (0.0172,  0.083),
+  (0.0168,  0.085),
+  (0.0140,  0.085),
+  (0.0120,  0.074),
+]
+_scope_tube = revolve(_scope_profile, segs=60) | rot(0, 90, 0) | move(0, 0, _scope_z)
+
+def turret_clean(r, h) = (
+  cyl(r * 0.80, h * 0.44, segs=32, z0=0)
+  + cyl(r, h * 0.56, segs=36, z0=h * 0.40)
+  + cyl(r * 0.90, h * 0.14, segs=32, z0=h * 0.92)
+)
+
+_turret_top = turret_clean(0.0096, 0.0135) | move(-0.012, 0, _scope_z + 0.0125)
+_turret_left = turret_clean(0.0094, 0.0130) | rot(90, 0, 0) | move(-0.012, -0.0120, _scope_z)
+_turret_right = turret_clean(0.0094, 0.0130) | rot(-90, 0, 0) | move(-0.012,  0.0120, _scope_z)
+
+_turret_knurls = join([
+  cyl(0.0098, 0.0010, segs=32, z0=_scope_z + 0.018 + i * 0.0022) | move(-0.012, 0, 0)
+  for i in range(3)
+] + [
+  cyl(0.0168, 0.0012, segs=44) | rot(0, 90, 0) | move(0.0418 + i * 0.0022, 0, _scope_z)
+  for i in range(5)
+])
+
+scope_body = (_scope_tube + _turret_top + _turret_left + _turret_right) | aged_brass() | smooth()
+scope_knurl_rings = _turret_knurls | dark_steel() | smooth()
+
+scope_trim = join([
+  pipe(0.0201, 0.0170, 0.006, segs=48) | rot(0, 90, 0) | move(-0.105, 0, _scope_z),
+  pipe(0.0176, 0.0142, 0.006, segs=48) | rot(0, 90, 0) | move( 0.083, 0, _scope_z),
+]) | dark_steel() | smooth()
+
+scope_baffles = join([
+  cyl(0.0156, 0.004, segs=36) | rot(0, 90, 0) | move(-0.093, 0, _scope_z),
+  cyl(0.0132, 0.004, segs=32) | rot(0, 90, 0) | move( 0.072, 0, _scope_z),
+]) | matte_black()
+
+_lens_front = (sphere(0.028, segs=40, rings=18) | scale(0.16, 1, 1) | intersect(cyl(0.0158, 0.02, segs=40) | rot(0, 90, 0)))
+  | move(-0.099, 0, _scope_z)
+_lens_rear = (sphere(0.022, segs=36, rings=16) | scale(0.16, 1, 1) | intersect(cyl(0.0134, 0.02, segs=36) | rot(0, 90, 0)))
+  | move(0.078, 0, _scope_z)
+scope_lenses = join([_lens_front, _lens_rear]) | scope_glass() | smooth()
+
+def scope_mount(xm) = (
+  (box(0.013, 0.023, 0.012, at=(xm, 0, 0.189)) | bevel(vertical, 0.0016, segs=2))
+  + (cyl(0.0154, 0.013, segs=44) | rot(0, 90, 0) | move(xm, 0, _scope_z))
+  + box(0.013, 0.036, 0.007, at=(xm, 0, _scope_z))
+  - (cyl(0.0120, 0.022, segs=36) | rot(0, 90, 0) | move(xm, 0, _scope_z))
+  - box(0.020, 0.042, 0.0012, at=(xm, 0, _scope_z))
+)
+scope_mounts = join([scope_mount(-0.050), scope_mount(0.018)]) | dark_steel() | smooth()
+
+scope_mount_bolts = join([
+  cyl(0.0020, 0.010, segs=14) | move(xm, sy * 0.0160, _scope_z)
+  for xm in (-0.050, 0.018) for sy in (-1, 1)
+] + [
+  screw_y(0.0022, 0.0026, xm, sy * 0.0118, 0.1875, sy)
+  for xm in (-0.050, 0.018) for sy in (-1, 1)
+]) | bright_steel() | smooth()
+
+# ============================================================================
+# 6. UNDER-BARREL COPPER/BRASS PRESSURE CANISTER, FINS, PIPES, VALVE & 2 GAUGES
+# ============================================================================
+_tank_core = cyl(0.0184, 0.072, segs=52) | rot(0, 90, 0) | move(-0.104, 0, 0.095)
+_tank_fins = [
+  revolve([
+    (0.0176, -0.0012), (0.0226, -0.0008), (0.0232, 0.0),
+    (0.0226,  0.0008), (0.0176,  0.0012)
+  ], segs=52) | rot(0, 90, 0) | move(-0.128 + i * 0.0048, 0, 0.095)
+  for i in range(8)
+]
+canister_copper = (_tank_core + join(_tank_fins)) | aged_copper() | smooth()
+
+_cap_front = revolve([
+  (0.000, -0.160), (0.0145, -0.160), (0.0195, -0.155),
+  (0.0202, -0.152), (0.0202, -0.137),
+  (0.0228, -0.137), (0.0228, -0.132),
+  (0.0188, -0.132), (0.0188, -0.130), (0.000, -0.130)
+], segs=52) | rot(0, 90, 0) | move(0, 0, 0.095)
+
+_cap_rear = revolve([
+  (0.000, -0.075), (0.0188, -0.075), (0.0188, -0.073),
+  (0.0228, -0.073), (0.0228, -0.068),
+  (0.0202, -0.068), (0.0202, -0.054),
+  (0.0192, -0.051), (0.0145, -0.049), (0.000, -0.049)
+], segs=52) | rot(0, 90, 0) | move(0, 0, 0.095)
+
+_bottom_valve = revolve([
+  (0.000, 0.065), (0.0064, 0.065), (0.0070, 0.067), (0.0070, 0.070),
+  (0.0048, 0.071), (0.0048, 0.076), (0.0080, 0.076), (0.0080, 0.080), (0.000, 0.080)
+], segs=32) | move(-0.062, 0, 0)
+
+_tank_mount_f = box(0.009, 0.014, 0.024, at=(-0.144, 0, 0.118))
+_tank_mount_r = box(0.009, 0.014, 0.024, at=(-0.062, 0, 0.118))
+
+_flange_rivets = [
+  sphere(0.0014, segs=12, rings=8, at=(xf, 0.0212 * cos(radians(i * 45)), 0.095 + 0.0212 * sin(radians(i * 45))))
+  for xf in (-0.1365, -0.0685) for i in range(8)
+]
+
+_hex_fittings = [
+  hex_x(0.0074, 0.008, -0.163, 0, 0.095),
+  hex_z(0.0054, 0.007, -0.176, 0, 0.114),
+  hex_x(0.0068, 0.008, -0.046, 0, 0.095),
+  hex_x(0.0050, 0.006, -0.139, -0.011, 0.116),
+  hex_x(0.0052, 0.008, -0.084, -0.011, 0.121),
+  hex_x(0.0050, 0.006, -0.072, -0.011, 0.121),
+  hex_x(0.0045, 0.007, -0.128, -0.022, 0.082),
+  hex_x(0.0046, 0.008, -0.065, -0.022, 0.082),
+  hex_x(0.0045, 0.007, -0.128,  0.022, 0.082),
+  hex_x(0.0046, 0.008, -0.065,  0.022, 0.082),
+  # Extra right-side upper pipe union nut between gauges
+  hex_x(0.0048, 0.007, -0.106,  0.013, 0.119),
+]
+
+canister_brass = join([
+  _cap_front + _tank_mount_f,
+  _cap_rear + _bottom_valve + _tank_mount_r
+] + _flange_rivets + _hex_fittings) | aged_brass() | smooth()
+
+# Copper tubing network (left + right + front feed + upper right gauge manifold)
+_pipe_front_u = tube(resample(spline([
+  (-0.176, 0.0, 0.117),
+  (-0.176, 0.0, 0.100),
+  (-0.172, 0.0, 0.095),
+  (-0.161, 0.0, 0.095)
+], 8), 24), r=0.0029, segs=18)
+
+_pipe_upper_l = tube(resample(spline([
+  (-0.143, -0.008, 0.111),
+  (-0.140, -0.011, 0.118),
+  (-0.128, -0.011, 0.121),
+  (-0.070, -0.011, 0.121)
+], 8), 24), r=0.0027, segs=16)
+
+_pipe_upper_r = tube(resample(spline([
+  (-0.136, 0.013, 0.114),
+  (-0.120, 0.013, 0.119),
+  (-0.092, 0.013, 0.119),
+  (-0.076, 0.013, 0.114)
+], 8), 20), r=0.0024, segs=16)
+
+_pipe_lower_l = tube(resample(spline([
+  (-0.144, -0.016, 0.090),
+  (-0.139, -0.022, 0.084),
+  (-0.126, -0.022, 0.082),
+  (-0.062, -0.022, 0.082),
+  (-0.041, -0.017, 0.085),
+  (-0.038, -0.007, 0.092),
+  (-0.046,  0.000, 0.095)
+], 8), 32), r=0.0025, segs=16)
+
+_pipe_lower_r = tube(resample(spline([
+  (-0.144,  0.016, 0.090),
+  (-0.139,  0.022, 0.084),
+  (-0.126,  0.022, 0.082),
+  (-0.062,  0.022, 0.082),
+  (-0.041,  0.017, 0.085),
+  (-0.038,  0.007, 0.092),
+  (-0.046,  0.000, 0.095)
+], 8), 32), r=0.0025, segs=16)
+
+copper_pipes = join([_pipe_front_u, _pipe_upper_l, _pipe_upper_r, _pipe_lower_l, _pipe_lower_r]) | aged_copper() | smooth()
+
+# TWO PRESSURE GAUGES on the right side (+Y) of the canister
+# Tilted outward (+Y), slightly up (+Z), and subtly toward front (-X) for crisp readability in 3/4 view!
+def gauge_place(m, gx, gy, gz) = m | rot(-58, 0, -10) | move(gx, gy, gz)
+
+def gauge_case_at(gx, gy, gz) = (
+  revolve([
+    (0.000, -0.0052), (0.0128, -0.0052), (0.0136, -0.0038),
+    (0.0136,  0.0028), (0.0144,  0.0032), (0.0144,  0.0052),
+    (0.0120,  0.0052), (0.0120,  0.0018), (0.000,   0.0018)
+  ], segs=44)
+  | gauge_place(gx, gy, gz)
+) + (cyl(0.0040, 0.016, segs=18) | rot(36, 0, 0) | move(gx, gy - 0.006, gz - 0.008))
+
+def gauge_dial_at(gx, gy, gz) = (cyl(0.0118, 0.0014, segs=36) | move(0, 0, 0.0020) | gauge_place(gx, gy, gz))
+
+def gauge_ticks_needle(gx, gy, gz, needle_ang) = join([
+  box(0.0008, 0.0025, 0.0007, at=(0, 0.0091, 0.0030)) | rot(0, 0, -130 + i * 26)
+  for i in range(11)
+] + [
+  pipe(0.0117, 0.0110, 0.0010, segs=36) | move(0, 0, 0.0030),
+  box(0.0012, 0.0096, 0.0009, at=(0, 0.0028, 0.0035)) | rot(0, 0, needle_ang),
+  cyl(0.0018, 0.0014, segs=16, at=(0, 0, 0.0035))
+]) | gauge_place(gx, gy, gz)
+
+def gauge_crystal_at(gx, gy, gz) = (cyl(0.0119, 0.0010, segs=36) | move(0, 0, 0.0044) | gauge_place(gx, gy, gz))
+
+gauge_cases = join([
+  gauge_case_at(-0.076, 0.022, 0.121),
+  gauge_case_at(-0.136, 0.021, 0.120)
+]) | satin_brass() | smooth()
+
+gauge_dials = join([
+  gauge_dial_at(-0.076, 0.022, 0.121),
+  gauge_dial_at(-0.136, 0.021, 0.120)
+]) | dial_face() | smooth()
+
+gauge_needles = join([
+  gauge_ticks_needle(-0.076, 0.022, 0.121, 45),
+  gauge_ticks_needle(-0.136, 0.021, 0.120, -32)
+]) | dark_steel()
+
+gauge_crystals = join([
+  gauge_crystal_at(-0.076, 0.022, 0.121),
+  gauge_crystal_at(-0.136, 0.021, 0.120)
+]) | gauge_glass() | smooth()
+
+# ============================================================================
+# 7. CURVED WALNUT GRIP, SLOTTED BRASS BACKSTRAP, ESCUTCHEONS & LANYARD RING
+# ============================================================================
+_grip_core_pts = [
+  (0.056, 0.103),
+  (0.068, 0.094),
+  (0.076, 0.076),
+  (0.080, 0.050),
+  (0.080, 0.028),
+  (0.086, 0.022),
+  (0.120, 0.025),
+  (0.125, 0.032),
+  (0.117, 0.066),
+  (0.104, 0.103),
+  (0.094, 0.124),
+  (0.083, 0.137),
+  (0.067, 0.135)
+]
+_grip_frame_raw = profile_xz(_grip_core_pts, 0.019)
+
+def backstrap_slot(x, z, ang) = (box(0.011, 0.0080, 0.0068) | rot(0, ang, 0) | move(x, 0, z))
+
+_backstrap_slots = join([
+  backstrap_slot(0.100, 0.111, 23),
+  backstrap_slot(0.107, 0.093, 20),
+  backstrap_slot(0.113, 0.074, 18),
+  backstrap_slot(0.118, 0.055, 15),
+  backstrap_slot(0.122, 0.037, 13),
+])
+
+grip_slot_backing = profile_xz([
+  (0.066, 0.126), (0.082, 0.130), (0.096, 0.110),
+  (0.114, 0.062), (0.118, 0.030), (0.086, 0.028), (0.083, 0.078)
+], 0.0125) | dark_steel()
+
+_lanyard_lug = cyl(0.0042, 0.007, segs=18) | move(0.103, 0, 0.020)
+
+grip_brass_frame = (_grip_frame_raw + _lanyard_lug - _backstrap_slots) | aged_brass() | smooth()
+
+# Lanyard hanging ring + 3 dark steel front-strap rivet pins (matching ref Bottom-Right!)
+lanyard_ring = join([
+  torus(0.0062, 0.0013, segs=28, rings=14) | rot(90, 0, 12) | move(0.103, 0, 0.0135),
+  sphere(0.0017, segs=12, rings=8, at=(0.0795, 0, 0.044)),
+  sphere(0.0017, segs=12, rings=8, at=(0.0775, 0, 0.062)),
+  sphere(0.0017, segs=12, rings=8, at=(0.0745, 0, 0.079)),
+]) | dark_steel() | smooth()
+
+# Contoured walnut grip panels (left & right)
+_grip_panel_pts = [
+  (0.062, 0.106),
+  (0.073, 0.093),
+  (0.080, 0.074),
+  (0.084, 0.048),
+  (0.084, 0.028),
+  (0.117, 0.030),
+  (0.112, 0.064),
+  (0.100, 0.100),
+  (0.090, 0.123),
+  (0.077, 0.127)
+]
+_panel_base = extrude2d(_grip_panel_pts, 0, 0.0092) | bevel(top_rim, 0.0046, segs=6) | rot(90, 0, 0)
+grip_wood_smooth = join([
+  _panel_base | move(0, -0.0078, 0),
+  _panel_base | mirror(y) | move(0, 0.0078, 0)
+]) | walnut_grip() | smooth()
+
+# Checkered lower walnut grip inserts
+_checker_pts = [
+  (0.081, 0.087),
+  (0.085, 0.066),
+  (0.087, 0.034),
+  (0.112, 0.036),
+  (0.108, 0.064),
+  (0.097, 0.090),
+  (0.089, 0.094)
+]
+_chk_base = extrude2d(_checker_pts, 0, 0.0016) | bevel(top_rim, 0.0007, segs=2) | rot(90, 0, 0)
+grip_wood_checkered = join([
+  _chk_base | move(0, -0.0160, 0),
+  _chk_base | mirror(y) | move(0, 0.0160, 0)
+]) | walnut_checkered() | smooth()
+
+# Central brass grip screw escutcheons on both sides
+grip_escutcheons = join([
+  screw_y(0.0042, 0.0030, 0.098, -0.0172, 0.062, -1),
+  screw_y(0.0042, 0.0030, 0.098,  0.0172, 0.062,  1),
+]) | satin_brass() | smooth()
+
+# ============================================================================
+# 8. WALNUT DISPLAY PLINTH, BRASS CRADLE SUPPORTS & WORKBENCH TABLETOP
+# ============================================================================
+_plinth_low = box(0.200, 0.098, 0.011, z0=0.0) | bevel(vertical, 0.004, segs=3) | bevel(top_rim, 0.0025, segs=2)
+_plinth_hi = box(0.186, 0.084, 0.010, z0=0.010) | bevel(vertical, 0.0035, segs=3) | bevel(top_rim, 0.0022, segs=3)
+display_plinth = (_plinth_low + _plinth_hi) | move(-0.040, 0, 0) | walnut_plinth() | smooth()
+
+_plinth_screws = [
+  cyl(0.0026, 0.0018, segs=16, z0=0.0195) | move(-0.040 + dx, dy, 0)
+  for dx in (-0.080, 0.080) for dy in (-0.031, 0.031)
+]
+
+_stand_f_foot = (
+  (box(0.018, 0.024, 0.0035, z0=0.0195) | bevel(top_rim, 0.0010, segs=2))
+  + (box(0.012, 0.016, 0.0045, z0=0.0225) | bevel(top_rim, 0.0012, segs=2))
+)
+_stand_f_stem = box(0.0065, 0.0105, 0.050, z0=0.024) | bevel(vertical, 0.0015, segs=2)
+_stand_f_cradle = (
+  (cyl(0.0278, 0.0095, segs=40) | rot(0, 90, 0) | move(0, 0, 0.095))
+  - (cyl(0.0228, 0.016, segs=40) | rot(0, 90, 0) | move(0, 0, 0.095))
+  - box(0.030, 0.070, 0.050, at=(0, 0, 0.114))
+)
+_stand_front = (_stand_f_foot + _stand_f_stem + _stand_f_cradle) | move(-0.104, 0, 0)
+
+_stand_r_foot = (
+  (box(0.018, 0.024, 0.0035, z0=0.0195) | bevel(top_rim, 0.0010, segs=2))
+  + (box(0.012, 0.016, 0.0045, z0=0.0225) | bevel(top_rim, 0.0012, segs=2))
+)
+_stand_r_stem = box(0.0065, 0.010, 0.047, z0=0.024) | bevel(vertical, 0.0015, segs=2)
+_stand_r_cradle = (
+  box(0.010, 0.016, 0.013, at=(0, 0, 0.0725))
+  - box(0.020, 0.0095, 0.013, at=(0, 0, 0.076))
+)
+_stand_rear = (_stand_r_foot + _stand_r_stem + _stand_r_cradle) | move(0.023, 0, 0)
+
+display_stand_brass = join([_stand_front, _stand_rear] + _plinth_screws) | aged_brass() | smooth()
+
+# Wide wooden workbench tabletop (Z = -0.035..0.000) so no harsh table edges cut across the frame
+workbench_table = box(2.40, 1.80, 0.035, z0=-0.035) | move(-0.02, 0.0, 0) | bench_wood()
+
+# ============================================================================
+# 9. MOODY WORKSHOP LIGHTING & CAMERAS
+# ============================================================================
+# Warm ambient workshop backdrop gradient so blued steel silhouette separates cleanly!
+world(top="#2b2119", horizon="#564332", bottom="#1f1710", strength=0.68)
+
+# Balanced 4-light workshop rig illuminating both left and right sides cleanly:
+# Overhead front-left warm key
+light("area", at=(-0.42, -0.78, 0.88), look=(-0.03, 0, 0.13), color="#ffeed6", power=28, size=(0.80, 0.60))
+# Overhead front-right warm key (sculpts barrels, scope, canister, gauges, gears in front-right 3/4!)
+light("area", at=(-0.44,  0.76, 0.84), look=(-0.03, 0, 0.13), color="#fff0d9", power=28, size=(0.80, 0.60))
+# Soft cool-neutral fill from rear-left
+light("area", at=( 0.56, -0.58, 0.50), look=(-0.02, 0, 0.13), color="#d8e5f5", power=14, size=(0.90, 0.65))
+# Warm rim/fill from rear-right (sculpts grip, slotted backstrap, hammer & scope ocular)
+light("area", at=( 0.54,  0.62, 0.58), look=(-0.02, 0, 0.13), color="#ffdfb8", power=20, size=(0.90, 0.60))
+
+# Cameras selected by view_mode:
+# 0 = 3/4 Front-Right Hero Shot (render_34.png: dual bores, scope, copper canister, BOTH gauges, gears, walnut grip, stand!)
+# 1 = Left Side Profile Shot (render_side.png: matching Top-Left of reference!)
+# 2 = 3/4 Front-Left Shot (render_left_34.png: matching Bottom-Right of reference, linkage rod & dual left gears!)
+_cam_at = (-0.37,  0.40, 0.23) if view_mode == 0 else ((-0.036, -0.59, 0.132) if view_mode == 1 else (-0.38, -0.39, 0.22))
+_cam_look = (-0.038, 0.0, 0.118) if view_mode == 0 else ((-0.036, 0.0, 0.124) if view_mode == 1 else (-0.038, 0.0, 0.118))
+_cam_fov = 33 if view_mode == 0 else (29 if view_mode == 1 else 33)
+
+camera(_cam_at, _cam_look, fov=_cam_fov)
+render(size=(1280, 720), spp=64, tonemap="aces", denoise=true, ground=false, bloom=0.025, round=0.0003)

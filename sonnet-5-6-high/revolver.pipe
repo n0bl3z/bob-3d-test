@@ -1,0 +1,349 @@
+# Стимпанк-револьвер по ref/steampunk_revolver_ref.jpg
+# Координаты заданы в пикселях профильного ракурса референса (1000x750): дуло в -X, рукоять в +X,
+# Z вверх, стол на py=690. Все размеры переводятся через S (метров на пиксель).
+S = 0.0004
+def X(px) = (px - 500) * S
+def Z(py) = (690 - py) * S
+def u(v) = v * S
+
+# ракурс (переопределяется через --set): bg = +1 стена за +Y (камера в -Y), -1 стена за -Y
+cam = (0.0, -0.95, 0.30)
+tgt = (0.0, 0.0, 0.118)
+fov = 22.5
+bg = 1
+blur = 0.007
+
+# ---------- построители ----------
+# контур в профиле (px, py), выдавленный по Y от w0 до w1
+def side(pts, w0, w1) = extrude2d([(X(p[0]), Z(p[1])) for p in pts], u(0 - w1), u(0 - w0)) | rot(90,0,0)
+# контур в поперечном сечении (y, py), выдавленный вдоль X
+def cross(pts, p0, p1) = extrude2d([(0 - Z(p[1]), u(p[0])) for p in pts], X(p0), X(p1)) | rot(0,90,0)
+def cx(p0, p1, py, r, y=0, segs=48) = cyl(u(r), u(p1 - p0), axis=x, at=(X((p0+p1)/2), u(y), Z(py)), segs=segs)
+def cy(px, py, y0, y1, r, segs=40) = cyl(u(r), u(y1 - y0), axis=y, at=(X(px), u((y0+y1)/2), Z(py)), segs=segs)
+def cz(px, p0, p1, r, y=0, segs=40) = cyl(u(r), u(p1 - p0), at=(X(px), u(y), Z((p0+p1)/2)), segs=segs)
+def box3(p0, p1, q0, q1, w0, w1) = box(u(p1-p0), u(w1-w0), u(q1-q0), at=(X((p0+p1)/2), u((w0+w1)/2), Z((q0+q1)/2)))
+# тело вращения вдоль X: список (радиус, px)
+def revx(prof, py, y=0, segs=56) = revolve([(u(p[0]), X(p[1])) for p in prof], segs=segs) | rot(0,90,0) | move(0, u(y), Z(py))
+def ptube(pts, r=6.5) = tube([(X(p[0]), u(p[1]), Z(p[2])) for p in pts], u(r), segs=16)
+def hexx(p0, p1, py, y, r) = polygon(6, u(r), u(p1-p0)) | rot(0,90,0) | move(X((p0+p1)/2), u(y), Z(py))
+def hexz(px, q0, q1, y, r) = polygon(6, u(r), u(q1-q0)) | move(X(px), u(y), Z((q0+q1)/2))
+# плоская планка с круглыми концами между двумя точками профиля
+def ang(a, b) = atan2(a[1]-b[1], b[0]-a[0])
+def stad(a, b, w) = [(b[0] + w*cos(ang(a,b) - pi/2 + i*pi/8), b[1] - w*sin(ang(a,b) - pi/2 + i*pi/8)) for i in range(9)] + [(a[0] + w*cos(ang(a,b) + pi/2 + i*pi/8), a[1] - w*sin(ang(a,b) + pi/2 + i*pi/8)) for i in range(9)]
+
+# ---------- материалы ----------
+def blued(m) = mat(m, "steel", color=(0.34,0.36,0.41), metallic=1, roughness=0.3, wear=0.45, dirt=0.35)
+def aged(m) = mat(m, "steel", color=(0.40,0.385,0.37), color2=(0.27,0.25,0.23), shader="noise", scale=90, metallic=1, roughness=0.34, wear=0.6, dirt=0.55, rough_var=0.5)
+def bright(m) = mat(m, "steel", color=(0.62,0.60,0.56), metallic=1, roughness=0.3, wear=0.5, dirt=0.4)
+def brs(m) = mat(m, "brass", color=(0.67,0.55,0.33), metallic=1, roughness=0.3, wear=0.55, dirt=0.5)
+def oldbrs(m) = mat(m, "brass", color=(0.55,0.47,0.33), metallic=1, roughness=0.34, wear=0.7, dirt=0.55)
+def cop(m) = mat(m, "copper", color=(0.68,0.43,0.32), metallic=1, roughness=0.3, wear=0.5, dirt=0.45)
+def nut(m) = mat(m, "walnut", color=(0.27,0.135,0.075), color2=(0.13,0.06,0.035), shader="wood", scale=28, roughness=0.34, clearcoat=0.45, wear=0.25)
+def dark(m) = mat(m, "plastic", color=(0.025,0.025,0.028), roughness=0.5)
+
+# ================= СТВОЛЫ =================
+barrel_top = revx([(15,66),(28,66),(28,76),(26,79),(26,400),(15,400),(15,66)], 254) | blued() | smooth()
+barrel_bot = revx([(16,66),(28,66),(28,76),(26,79),(26,400),(16,400),(16,66)], 318) | blued() | smooth()
+muzzle_crown_top = revx([(15,64.5),(27,64.5),(29,66.5),(29,70),(15,70),(15,64.5)], 254) | bright() | smooth()
+muzzle_crown_bot = revx([(16,64.5),(27,64.5),(29,66.5),(29,70),(16,70),(16,64.5)], 318) | bright() | smooth()
+barrel_web = box3(84, 400, 268, 304, -9, 9) | blued()
+# дульный хомут: капсула вокруг обоих стволов
+_capsule = [(33*sin(i*pi/16 - pi/2), 254 - 33*cos(i*pi/16 - pi/2)) for i in range(17)] + [(33*sin(i*pi/16 + pi/2), 318 - 33*cos(i*pi/16 + pi/2)) for i in range(17)]
+muzzle_collar = cross(_capsule, 84, 122)
+  | cut(cx(60, 140, 254, 16))
+  | cut(cx(60, 140, 318, 17))
+  | cut(box3(116, 118, 210, 362, -40, -31)) | cut(box3(116, 118, 210, 362, 31, 40))
+  | aged() | smooth()
+front_sight = side([(90,208),(92,190),(98,186),(114,186),(118,196),(134,206),(134,212),(90,212)], -9, 9) | blued()
+
+# вентилируемая верхняя планка с двумя прорезями с каждой стороны
+rib = side([(96,208),(100,204),(420,204),(420,232),(96,232)], -22, 22)
+  | cut(side(stad((156,221), (256,221), 6), -30, 30))
+  | cut(side(stad((302,221), (392,221), 6), -30, 30))
+  | cut(box3(130, 420, 200, 206.5, -6, 6))
+  | blued()
+top_strap = side([(336,204),(686,203),(696,214),(702,232),(668,235),(336,235)], -26, 26)
+  | cut(box3(350, 640, 199, 207, -6, 6))
+  | blued()
+rear_sight = side([(662,206),(664,192),(670,192),(674,199),(680,192),(688,194),(692,206)], -14, 14) | blued()
+
+# ================= КАЗЁННАЯ КОЛОДКА И РАМКА =================
+breech_block = side([(344,232),(408,232),(408,326),(396,344),(344,344)], -36, 36)
+  | cut(side(stad((368,281), (394,281), 2.5), -40, -35)) | cut(side(stad((368,281), (394,281), 2.5), 35, 40))
+  | aged()
+
+_frame = [(398,232),(522,232),(522,372),(668,372),(668,222),(694,208),(712,224),(722,260),(742,298),(790,320),(836,336),(854,360),(826,388),(784,420),(762,436),(722,434),(690,428),(640,423),(540,426),(480,429),(458,414),(436,384),(398,344)]
+_plate = [(672,296),(712,292),(748,306),(804,330),(842,344),(806,388),(764,420),(706,412),(600,406),(486,414),(462,392),(500,379),(600,378),(668,378)]
+frame = side(_frame, -31, 31)
+  | add(side(_plate, -34, 34))
+  | cut(side([(530,386),(652,386),(652,389),(530,389)], -40, -32.5))
+  | cut(side([(530,386),(652,386),(652,389),(530,389)], 32.5, 40))
+  | cut(text3d("1857", size=u(17), depth=u(4)) | rot(90,0,0) | move(X(455), u(-29), Z(268)))
+  | cut(text3d("MAZE CO", size=u(13), depth=u(4)) | rot(90,0,0) | move(X(458), u(-29), Z(288)))
+  | cut(text3d("1857", size=u(17), depth=u(4)) | rot(90,0,180) | move(X(455), u(29), Z(268)))
+  | cut(text3d("MAZE CO", size=u(13), depth=u(4)) | rot(90,0,180) | move(X(458), u(29), Z(288)))
+  | aged()
+
+# ================= БАРАБАН =================
+def _flute(a) = cyl(u(21), u(92), axis=x, at=(X(563), u(81*sin(a)), Z(302) + u(81*cos(a))))
+  | add(sphere(u(21), at=(X(609), u(81*sin(a)), Z(302) + u(81*cos(a)))))
+def _chamber(a) = cyl(u(17), u(60), axis=x, at=(X(524), u(44*sin(a)), Z(302) + u(44*cos(a))))
+def _notch(y0, y1) = side([(633,288),(649,288),(641,270)], y0, y1) | add(side([(634,336),(648,336),(648,346),(634,346)], y0, y1))
+cylinder = revx([(0,524),(64,524),(68,528),(68,646),(65,647),(65,651),(68,652),(68,658),(62,665),(0,665)], 302, segs=96)
+  | cut(_flute(pi/6)) | cut(_flute(pi/2)) | cut(_flute(5*pi/6)) | cut(_flute(7*pi/6)) | cut(_flute(3*pi/2)) | cut(_flute(11*pi/6))
+  | cut(_chamber(0)) | cut(_chamber(pi/3)) | cut(_chamber(2*pi/3)) | cut(_chamber(pi)) | cut(_chamber(4*pi/3)) | cut(_chamber(5*pi/3))
+  | cut(_notch(-75, -59)) | cut(_notch(59, 75))
+  | mat("steel", color=(0.40,0.41,0.45), metallic=1, roughness=0.28, wear=0.5, dirt=0.35) | smooth()
+cylinder_pin = cx(500, 690, 302, 13) | bright() | smooth()
+cylinder_collar = cx(508, 526, 302, 40) | cut(cx(500, 540, 258, 17)) | blued() | smooth()
+
+# ================= КУРОК, СПУСК, СКОБА =================
+hammer = side([(688,306),(694,270),(704,252),(714,250),(724,262),(730,278),(746,268),(764,250),(778,240),(798,237),(804,246),(801,252),(784,256),(772,266),(760,284),(752,300),(752,322),(720,334)], -10, 10)
+  | cut(box3(779, 782, 232, 243, -12, 12)) | cut(box3(787, 790, 232, 242, -12, 12)) | cut(box3(795, 798, 232, 242, -12, 12))
+  | cut(side([(712,262),(720,270),(726,296),(718,296)], -12, -8)) | cut(side([(712,262),(720,270),(726,296),(718,296)], 8, 12))
+  | bright()
+
+trigger_guard = extrude2d([(X(p[0]), Z(p[1])) for p in [(551,421),(547,468),(558,498),(588,515),(648,520),(696,507),(718,478),(723,442),(718,418)]], u(-9), u(9),
+    holes=[[(X(p[0]), Z(p[1])) for p in [(566,428),(562,466),(574,490),(598,501),(648,505),(688,494),(704,470),(708,442),(704,428)]]])
+  | rot(90,0,0) | aged()
+guard_spur = tube([(X(700),0,Z(496)), (X(711),0,Z(510)), (X(721),0,Z(528)), (X(724),0,Z(546)), (X(720),0,Z(560)), (X(712),0,Z(566))],
+    [u(9), u(8.5), u(7.5), u(6.5), u(5.5), u(4.5)], segs=16) | aged() | smooth()
+trigger = side([(640,416),(664,416),(653,438),(648,456),(650,474),(658,488),(664,492),(652,496),(638,486),(631,466),(631,444),(636,428)], -6, 6) | bright()
+
+# ================= РЫЧАЖНАЯ ТЯГА, ШЕСТЕРНИ =================
+linkage_a_l = side(stad((391,302), (483,383), 11), -40, -30) | bright()
+linkage_a_r = side(stad((391,302), (483,383), 11), 30, 40) | bright()
+linkage_b_l = side(stad((410,357), (477,302), 10), -46, -39) | aged()
+linkage_b_r = side(stad((410,357), (477,302), 10), 39, 46) | aged()
+link_small_l = side(stad((686,270), (710,332), 7), -38, -30) | bright()
+link_small_r = side(stad((686,270), (710,332), 7), 30, 38) | bright()
+_gear = gear(teeth=30, module=u(80/32), h=u(9), bore=u(9)) | rot(90,0,0)
+  | cut(cyl(u(9), u(30), axis=y, at=(u(21),0,0)) | radial(5, axis=y))
+  | add(cyl(u(11), u(13), axis=y) | cut(cyl(u(5), u(30), axis=y)))
+  | add(pipe(u(31), u(27), u(11)) | rot(90,0,0))
+  | brs() | mat(color=(0.60,0.54,0.42))
+inst(_gear, at=[(X(723), u(-37), Z(363)), (X(723), u(37), Z(363))], name="gear")
+_axle = revolve([(0,0),(u(8),0),(u(8),u(17)),(u(6),u(20)),(0,u(20))]) | cut(box(u(20), u(3), u(5), at=(0,0,u(20))))
+gear_axle_l = _axle | rot(90,0,0) | move(X(723), u(-30), Z(363)) | bright() | smooth()
+gear_axle_r = _axle | rot(-90,0,0) | move(X(723), u(30), Z(363)) | bright() | smooth()
+
+# ---------- винты (шлиц под разными углами) ----------
+def _screw(r, h=4) = revolve([(0, u(-h)), (u(r-2), u(-h)), (u(r), u(-h+2)), (u(r), u(h-2)), (u(r-2), u(h)), (0, u(h))], segs=28)
+  | rot(90,0,0)
+  | cut(box(u(3*r), u(3), u(r*0.36), at=(0, u(h), 0))) | cut(box(u(3*r), u(3), u(r*0.36), at=(0, u(0-h), 0)))
+def scr(m) = m | bright() | smooth()
+# крупные винты тяги
+_s1 = scr(_screw(12, 5)) | rot(0,35,0)
+inst(_s1, at=[(X(391), u(s*43), Z(302)) for s in (-1,1)] + [(X(483), u(s*43), Z(383)) for s in (-1,1)], name="bolt_a")
+_s2 = scr(_screw(11, 5)) | rot(0,-20,0)
+inst(_s2, at=[(X(410), u(s*48), Z(357)) for s in (-1,1)] + [(X(477), u(s*48), Z(302)) for s in (-1,1)], name="bolt_b")
+# винты колодки
+_s3 = scr(_screw(9)) | rot(0,62,0)
+inst(_s3, at=[(X(p[0]), u(s*38), Z(p[1])) for p in [(355,262),(391,262),(360,302)] for s in (-1,1)], name="breech_screw")
+# мелкие винты рамки
+_s4 = scr(_screw(7.5)) | rot(0,-48,0)
+inst(_s4, at=[(X(p[0]), u(s*35), Z(p[1])) for p in [(572,394),(627,394),(776,345),(820,345),(716,414)] for s in (-1,1)], name="plate_screw")
+inst(_s4, at=[(X(p[0]), u(s*32), Z(p[1])) for p in [(692,224),(455,330),(507,248)] for s in (-1,1)], name="frame_screw")
+_s5 = scr(_screw(7)) | rot(0,15,0)
+inst(_s5, at=[(X(p[0]), u(s*39), Z(p[1])) for p in [(686,270),(710,332)] for s in (-1,1)], name="link_screw")
+inst(_s5, at=[(X(560), u(s*10), Z(506)) for s in (-1,1)], name="guard_screw")
+inst(_s3, at=[(X(103), u(s*33), Z(p)) for p in (256, 318) for s in (-1,1)], name="collar_screw")
+
+# ================= ПРИЦЕЛ =================
+scope_tube = revx([(30,322),(36,320),(39,324),(39,330),(38,332),(38,344),(36.5,346),(38,348),(38,368),(34,376),(31,388),(31,520),(36,526),(36,582),(31,588),(31,694),(37,697),(37,699),(33,701),(33,719),(37,721),(37,724),(34,726),(34,744),(40,752),(40,768),(38.5,770),(40,772),(40,801),(37,806),(30,806),(30,788),(24,786),(24,344),(30,342),(30,322)], 142)
+  | oldbrs() | smooth()
+scope_knurl = revx([(32,700),(39,700),(40,702),(40,718),(39,720),(32,720)], 142)
+  | cut(box(u(24), u(2.4), u(5), at=(0,0,u(40))) | radial(44, axis=x) | move(X(710), 0, Z(142)))
+  | aged()
+scope_ring_front = revx([(33,372),(39,373),(39,379),(33,380)], 142) | aged() | smooth()
+def _lens(px) = sphere(u(46), at=(X(px), 0, Z(142))) | intersect(cx(px-48, px-36, 142, 30.6))
+lens_front = _lens(375) | mat("glass", color=(0.62,0.80,0.80), roughness=0.02, ior=1.6, depth=0.05) | smooth()
+lens_rear = sphere(u(46), at=(X(754), 0, Z(142))) | intersect(cx(790, 802, 142, 30.6)) | mat("glass", color=(0.55,0.68,0.78), roughness=0.02, ior=1.6, depth=0.05) | smooth()
+lens_back_front = cx(345, 350, 142, 24.6) | mat("plastic", color=(0.02,0.05,0.06), roughness=0.08, clearcoat=1)
+lens_back_rear = cx(780, 785, 142, 24.6) | mat("plastic", color=(0.02,0.035,0.06), roughness=0.08, clearcoat=1)
+
+# барабанчики поправок
+_knurl_z = box(u(2.4), u(2.4), u(17), at=(u(29),0,0)) | radial(40, axis=z) | move(X(553), 0, Z(82))
+turret_top = cz(553, 90, 112, 22) | add(cz(553, 73, 92, 29, segs=80)) | add(cz(553, 68, 74, 22))
+  | cut(_knurl_z) | cut(cz(553, 64, 71, 12)) | oldbrs() | smooth()
+_turret = revolve([(0,0),(u(32),0),(u(32),u(12)),(u(29),u(16)),(u(23),u(16)),(u(23),u(12)),(u(19),u(12)),(u(19),u(18)),(u(16),u(20)),(0,u(20))], segs=56)
+  | cut(cyl(u(5), u(8), at=(0,0,u(20))))
+turret_side_l = _turret | rot(90,0,0) | move(X(553), u(-32), Z(142)) | oldbrs() | smooth()
+turret_side_r = _turret | rot(-90,0,0) | move(X(553), u(32), Z(142)) | oldbrs() | smooth()
+
+# кольца крепления с постаментами
+def _mount(p0) = cx(p0, p0+38, 142, 42)
+  | add(box3(p0+4, p0+34, 170, 196, -20, 20))
+  | add(box3(p0-2, p0+40, 190, 207, -24, 24))
+  | add(box3(p0+4, p0+34, 120, 137, -45, 45))
+  | cut(cx(p0-10, p0+50, 142, 30.7))
+  | cut(box3(p0-2, p0+40, 141, 143, -50, -38)) | cut(box3(p0-2, p0+40, 141, 143, 38, 50))
+  | blued() | smooth()
+mount_front = _mount(444)
+mount_rear = _mount(616)
+_s6 = scr(_screw(6.5, 3.5)) | rot(0,5,0)
+inst(_s6, at=[(X(p), u(s*46), Z(128)) for p in (455,471,627,643) for s in (-1,1)], name="ring_screw")
+inst(_s1, at=[(X(p), u(s*23), Z(188)) for p in (463,635) for s in (-1,1)], name="mount_screw")
+
+# ================= ПОДСТВОЛЬНЫЙ БАЛЛОН =================
+tank_cap_front = revx([(0,160),(40,160),(47,165),(49,168),(49,176),(46,178),(46,196),(49,198),(49,206),(44,208),(44,212),(48,214),(48,222),(0,222)], 425)
+  | cut(cx(150, 164, 425, 26)) | add(cx(156, 164, 425, 15)) | brs() | smooth()
+tank_fins = cx(218, 312, 425, 35)
+  | add(cyl(u(47), u(5.5), axis=x, at=[(X(227 + i*11), 0, Z(425)) for i in range(8)], segs=72))
+  | cop() | smooth()
+tank_drum = revx([(0,310),(40,310),(44,314),(44,330),(42,332),(42,368),(44,370),(44,440),(0,440)], 425) | cop() | smooth()
+tank_band = revx([(40,370),(48,370),(49,373),(49,397),(48,400),(40,400)], 425) | brs() | smooth()
+tank_cap_rear = revx([(0,436),(46,436),(48,440),(48,456),(45,458),(45,464),(36,472),(24,476),(0,476)], 425) | brs() | smooth()
+tank_nipple = cx(472, 524, 425, 12) | add(hexx(480, 496, 425, 0, 22)) | add(cx(496, 502, 425, 15)) | add(hexx(502, 516, 425, 0, 18)) | brs()
+# латунная стяжка к колодке
+tank_strap = box3(372, 398, 334, 382, -20, 20) | cut(box3(378, 392, 352, 368, -30, 30)) | brs() | bevel(rim, u(2))
+# сливной клапан
+valve = cz(390, 468, 488, 12) | add(hexz(390, 474, 482, 0, 17)) | add(cz(390, 486, 502, 19, segs=64))
+  | cut(box(u(2), u(2), u(20), at=(u(19),0,0)) | radial(28, axis=z) | move(X(390), 0, Z(495)))
+  | brs()
+# винты на торцевой крышке и стяжке
+_cap_screw = scr(_screw(5.5, 3))
+inst(_cap_screw, at=[(X(p[0]), u(s*48), Z(p[1])) for p in [(184,410),(188,446),(385,425)] for s in (-1,1)], name="tank_screw")
+# пробка-штуцер на боку задней крышки
+_plug = cy(452, 425, 44, 60, 12) | add(hexx(445, 459, 425, 58, 11))
+tank_plug_r = cy(452, 425, 44, 58, 12) | add(cy(452, 425, 56, 64, 8)) | brs() | smooth()
+
+# ---------- медные трубки и штуцеры ----------
+pipe_muzzle = ptube([(108,0,348),(108,0,420),(110,0,430),(115,0,436),(124,0,440),(166,0,440)], 7) | cop() | smooth()
+muzzle_fitting = hexz(108, 340, 356, 0, 13) | add(cz(108, 354, 364, 9)) | brs()
+pipe_top = ptube([(200,-30,392),(200,-30,372),(202,-30,364),(208,-30,359),(218,-30,357),(322,-30,357)], 6.5) | cop() | smooth()
+fit_top_stub = hexz(200, 376, 390, -30, 12) | brs()
+fit_top_run = hexx(316, 338, 357, -30, 14) | add(cx(336, 344, 357, 9, -30)) | add(hexx(342, 372, 357, -30, 15)) | add(cx(370, 378, 357, 10, -30)) | add(hexx(376, 396, 357, -30, 13)) | brs()
+_low = [(192,40,442),(193,43,452),(198,45,460),(208,45,464),(500,45,464),(510,45,461),(517,45,453),(519,43,440),(519,38,416)]
+pipe_low_r = ptube(_low) | cop() | smooth()
+pipe_low_l = ptube([(p[0], 0 - p[1], p[2]) for p in _low]) | cop() | smooth()
+def _lowfit(s) = hexx(232, 252, 464, s*45, 12) | add(cx(250, 258, 464, 8.5, s*45)) | add(hexx(256, 270, 464, s*45, 11))
+fit_low_l = _lowfit(-1) | brs()
+fit_low_r = _lowfit(1) | brs()
+fit_low_end_l = hexx(436, 462, 464, -45, 13) | add(cx(460, 470, 464, 9, -45)) | add(hexx(468, 482, 464, -45, 11)) | brs()
+fit_low_end_r = hexx(436, 462, 464, 45, 13) | add(cx(460, 470, 464, 9, 45)) | add(hexx(468, 482, 464, 45, 11)) | brs()
+fit_frame_l = cy(519, 414, -46, -30, 11) | brs() | smooth()
+fit_frame_r = cy(519, 414, 30, 46, 11) | brs() | smooth()
+
+# ================= МАНОМЕТРЫ (сторона +Y) =================
+def _needle_pts(a) = [(u(20*cos(a)), u(20*sin(a))), (u(2.6*cos(a+pi/2)), u(2.6*sin(a+pi/2))), (u(7*cos(a+pi)), u(7*sin(a+pi))), (u(2.6*cos(a-pi/2)), u(2.6*sin(a-pi/2)))]
+# корпус строится лицом в +Z, затем rot(-90) разворачивает лицом в +Y
+_case = revolve([(0,0),(u(29),0),(u(34),u(5)),(u(34),u(22)),(u(36),u(24)),(u(34),u(29)),(u(28),u(29)),(u(28),u(19)),(0,u(19))], segs=64) | brs() | smooth()
+_dial_back = cyl(u(28.5), u(1.2), z0=u(18.6), segs=56) | mat("plastic", color=(0.03,0.03,0.03), roughness=0.6)
+_dial = cyl(u(28.5), u(1.4), z0=u(19.6), segs=56)
+  | cut(join([box(u(7 if i % 5 == 0 else 4.5), u(2.2 if i % 5 == 0 else 1.3), u(8), at=(u(22.5),0,u(20))) | rot(0,0,-45 + i*270/25) for i in range(26)]))
+  | mat("ceramic", color=(0.96,0.89,0.72), roughness=0.55)
+def _needle(a) = extrude2d(_needle_pts(a), u(20.8), u(22.4)) | add(cyl(u(4), u(4.5), z0=u(20.6))) | dark()
+_lensg = cyl(u(28.3), u(1.2), z0=u(25.5), segs=56) | mat("glass", color=(0.97,0.99,0.99), roughness=0.0, ior=1.05)
+def place(m, px) = m | rot(-90,0,0) | move(X(px), u(32), Z(360))
+gauge_a_case = place(_case, 370)
+gauge_a_back = place(_dial_back, 370)
+gauge_a_dial = place(_dial, 370)
+gauge_a_needle = place(_needle(2.35), 370)
+gauge_b_case = place(_case, 198)
+gauge_b_back = place(_dial_back, 198)
+gauge_b_dial = place(_dial, 198)
+gauge_b_needle = place(_needle(1.05), 198)
+gauge_a_stem = cz(370, 384, 402, 11, 34) | add(hexz(370, 389, 397, 34, 15)) | brs()
+gauge_b_stem = cz(198, 384, 402, 11, 34) | add(hexz(198, 389, 397, 34, 15)) | brs()
+
+# ================= РУКОЯТЬ =================
+_wood = [(762,424),(776,456),(786,492),(791,530),(789,576),(778,628),(786,634),(840,641),(898,638),(917,624),(918,592),(912,552),(896,488),(870,412),(842,362),(818,366),(792,398)]
+_checker = [(798,452),(820,462),(838,476),(862,456),(884,470),(898,500),(908,556),(912,600),(908,622),(872,628),(852,612),(834,630),(794,624),(801,584),(803,520)]
+def _grooves(t, s) = box(u(260), u(9), u(2.8), rot=(0,t,0), at=[(X(852 + k*9.5*0.707), u(s*40), Z(545 - s0*k*9.5*0.707)) for k in range(-12,13) for s0 in [1 if t > 0 else -1]])
+def _cheq(t, s) = _grooves(t, s) | intersect(side(_checker, -60, 60))
+grip_wood = side(_wood, -40, 40) | bevel(rim, u(13), segs=4)
+  | cut(sphere(u(62), at=(X(836), u(-97), Z(396)), segs=48, rings=32)) | cut(sphere(u(62), at=(X(836), u(97), Z(396)), segs=48, rings=32))
+  | cut(_cheq(45, -1)) | cut(_cheq(-45, -1)) | cut(_cheq(45, 1)) | cut(_cheq(-45, 1))
+  | nut() | smooth(30)
+_strap = [(806,354),(826,338),(850,346),(878,384),(908,446),(932,515),(946,585),(945,628),(933,643),(912,643),(912,625),(915,592),(908,550),(891,488),(865,412),(838,364)]
+_slot_at = [(866,378),(884,408),(898,438),(909,468),(917,497),(924,526),(929,555),(932,584),(931,613)]
+grip_backstrap = side(_strap, -30, 30) | bevel(rim, u(5), segs=2)
+  | cut(join([cy(p[0], p[1], -40, 40, 6.5) for p in _slot_at]))
+  | brs() | smooth(30)
+_esc = revolve([(u(10),0),(u(18),0),(u(18),u(3)),(u(15),u(5)),(u(10),u(5))], segs=40)
+grip_boss_l = _esc | rot(90,0,0) | move(X(861), u(-39), Z(508)) | brs() | smooth()
+grip_boss_r = _esc | rot(-90,0,0) | move(X(861), u(39), Z(508)) | brs() | smooth()
+inst(_s1, at=[(X(861), u(s*41), Z(508)) for s in (-1,1)], name="grip_screw")
+# кольцо для шнура
+lanyard_stud = cz(884, 634, 650, 9) | add(cz(884, 638, 644, 13)) | brs()
+lanyard_ring = torus(u(14), u(3.6), segs=40) | rot(90,0,0) | move(X(884), 0, Z(661)) | brs()
+
+# ================= ПОДСТАВКА =================
+stand_plinth = box3(238, 756, 674, 690, -88, 88) | bevel(rim, u(5), segs=2)
+  | mat("walnut", color=(0.23,0.11,0.06), color2=(0.11,0.05,0.03), shader="wood", scale=18, roughness=0.3, clearcoat=0.5)
+stand_base = box3(250, 744, 647, 675, -76, 76) | bevel(rim, u(7), segs=3)
+  | mat("walnut", color=(0.26,0.125,0.065), color2=(0.13,0.06,0.033), shader="wood", scale=18, roughness=0.3, clearcoat=0.5)
+# левая стойка с ложементом под баллоном
+_arc_l = [(46*sin(-0.95 + i*0.19), 425 + 46*cos(-0.95 + i*0.19)) for i in range(11)] + [(57*sin(0.95 - i*0.19), 425 + 57*cos(0.95 - i*0.19)) for i in range(11)]
+prong_front = box3(312, 354, 639, 648, -28, 28)
+  | add(box3(325, 342, 476, 642, -8, 8))
+  | add(cross(_arc_l, 325, 342))
+  | brs() | bevel(rim, u(1.5))
+# правая стойка с вилкой под спусковой скобой
+_fork = [(-23,492),(-10.5,492),(-10.5,516),(10.5,516),(10.5,492),(23,492),(23,524),(12,536),(-12,536),(-23,524)]
+prong_rear = box3(640, 682, 639, 648, -28, 28)
+  | add(box3(652, 669, 532, 642, -8, 8))
+  | add(cross(_fork, 650, 671))
+  | brs() | bevel(rim, u(1.5))
+_bs = revolve([(0,0),(u(7),0),(u(7),u(2)),(u(5),u(4.5)),(0,u(4.5))], segs=24) | cut(box(u(20), u(2.4), u(3), at=(0,0,u(4.5)))) | brs()
+inst(_bs, at=[(X(p), u(s*58), Z(647.5)) for p in (270,724) for s in (-1,1)], name="base_screw")
+inst(_bs, at=[(X(p), u(s*19), Z(639.5)) for p in (318,348,646,676) for s in (-1,1)], name="prong_screw")
+
+# ================= ВЕРСТАК И МАСТЕРСКАЯ =================
+table = box(8.0, 2.2, 0.05, at=(0,0,-0.025))
+  | cut([box(8.1, 0.0016, 0.004, at=(0, -0.52 + i*0.13, 0)) for i in range(9)])
+  | mat("wood", color=(0.42,0.305,0.20), color2=(0.33,0.235,0.152), shader="wood", scale=13, roughness=0.55, wear=0.8, dirt=0.4, rough_var=0.6)
+# стружка
+_chip = tube([(0,0,0.0012),(0.004,0.002,0.0018),(0.007,0,0.0012)], [0.0011,0.0013,0.0006], segs=6) | brs()
+inst(_chip, at=[(-0.215 + 0.06*rand(i), bg*-0.075 + 0.07*(rand(i,1)-0.5), 0) for i in range(22)], name="shaving")
+# штангенциркуль
+caliper = box(0.21, 0.016, 0.006, z0=0) | add(box(0.014, 0.062, 0.006, at=(-0.098,-0.02,0.003))) | add(box(0.022, 0.03, 0.012, at=(-0.055,0,0.006)))
+  | add(box(0.009, 0.045, 0.006, at=(-0.056,-0.025,0.003)))
+  | cut([box(0.0006, 0.005, 0.004, at=(-0.03 + i*0.0045, 0.006, 0.006)) for i in range(28)])
+  | rot(0,0,bg*-24) | move(-0.335, bg*0.025, 0) | mat("brushed_steel", color=(0.62,0.62,0.60), roughness=0.34, wear=0.6)
+# отвёртка с деревянной ручкой
+driver_handle = revolve([(0,0),(0.010,0),(0.013,0.008),(0.011,0.04),(0.014,0.062),(0.010,0.07),(0,0.07)]) | rot(0,90,0) | move(-0.35, bg*0.17, 0.014) | nut() | smooth()
+driver_ferrule = cyl(0.0095, 0.016, axis=x, at=(-0.273, bg*0.17, 0.014)) | brs()
+driver_blade = cyl(0.0035, 0.085, axis=x, at=(-0.225, bg*0.17, 0.014)) | bright()
+# деревянный ящичек с латунной мелочью
+crate = box(0.12, 0.09, 0.07, at=(0.33, bg*0.17, 0.035)) | cut(box(0.104, 0.074, 0.07, at=(0.33, bg*0.17, 0.05)))
+  | mat("walnut", color=(0.42,0.24,0.12), shader="wood", scale=14, roughness=0.55, wear=0.6)
+inst(cyl(0.008, 0.035, z0=0) | add(cyl(0.012, 0.008, z0=0.028)) | brs(), at=[(0.30 + i*0.022, bg*(0.165 + 0.02*(rand(i)-0.5)), 0.0145) for i in range(4)], name="fitting_spare")
+awl = revolve([(0,0),(0.006,0),(0.006,0.05),(0.0025,0.055),(0.0012,0.12),(0,0.13)]) | rot(0,90,0) | move(0.235, bg*-0.02, 0.006) | bright()
+punch = cyl(0.007, 0.075, axis=x, at=(0.29, bg*-0.085, 0.007), rot=(0,0,0)) | oldbrs()
+
+# стена, полка и развешанный инструмент (размыты глубиной резкости)
+wall = box(9.0, 0.04, 2.4, at=(0, bg*0.85, 0.6)) | mat("concrete", color=(0.34,0.31,0.27), roughness=0.95, shader="noise", color2=(0.25,0.23,0.20), scale=6)
+shelf = box(2.6, 0.09, 0.026, at=(0, bg*0.785, 0.165)) | mat("walnut", color=(0.33,0.19,0.10), roughness=0.6, shader="wood", scale=8)
+rail = box(2.6, 0.02, 0.035, at=(0, bg*0.825, 0.40)) | mat("walnut", color=(0.30,0.17,0.09), roughness=0.6, shader="wood", scale=8)
+_hang = cyl(0.014, 0.085, at=(0,0,-0.02)) | mat("walnut", color=(0.45,0.24,0.11), roughness=0.45)
+_shaft = cyl(0.0045, 0.11, at=(0,0,-0.11)) | mat("steel", color=(0.38,0.37,0.35), roughness=0.45)
+def _tx(i) = -0.68 + i*0.10 + 0.05*rand(i,4)
+def _tz(i) = 0.385 + 0.07*(rand(i,2)-0.5)
+inst(_hang, at=[(_tx(i), bg*0.80, _tz(i)) for i in [0,2,3,6,8,11,13]], name="tool_handle")
+inst(_shaft, at=[(_tx(i), bg*0.80, _tz(i)) for i in [0,2,3,6,8,11,13]], name="tool_shaft")
+_saw = extrude2d([(-0.012,0.07),(0.012,0.07),(0.026,-0.13),(-0.014,-0.12)], -0.002, 0.002) | rot(90,0,0) | add(box(0.045,0.014,0.055, at=(0,0,0.085))) | mat("steel", color=(0.28,0.27,0.26), roughness=0.55)
+inst(_saw, at=[(_tx(i), bg*0.81, _tz(i) - 0.02) for i in [1,9]], name="saw")
+_pliers = torus(0.03, 0.006) | rot(90,0,0) | add(box(0.012,0.012,0.11, at=(-0.022,0,-0.065), rot=(0,14,0))) | add(box(0.012,0.012,0.11, at=(0.022,0,-0.065), rot=(0,-14,0))) | mat("steel", color=(0.17,0.16,0.155), roughness=0.5)
+inst(_pliers, at=[(_tx(i), bg*0.805, _tz(i)) for i in [5,10,14]], name="pliers")
+_mallet = cyl(0.028, 0.085, axis=x) | add(cyl(0.009, 0.15, at=(0,0,-0.08))) | mat("wood", color=(0.45,0.31,0.19), roughness=0.6)
+inst(_mallet, at=[(_tx(i), bg*0.79, _tz(i) + 0.02) for i in [4,12]], name="mallet")
+_jar = cyl(0.04, 0.09, z0=0) | add(cyl(0.028, 0.02, z0=0.088)) | mat("steel", color=(0.20,0.19,0.18), roughness=0.5)
+inst(_jar, at=[(p, bg*0.775, 0.178) for p in (-0.55,-0.34,0.19,0.52)], name="jar")
+inst(box(0.11,0.06,0.07, z0=0) | mat("walnut", color=(0.30,0.17,0.09), roughness=0.7), at=[(p, bg*0.775, 0.178) for p in (-0.16,0.37)], name="shelf_box")
+_vise = box(0.10, 0.08, 0.05, z0=0) | add(box(0.03, 0.09, 0.12, z0=0.045, at=(-0.03,0,0))) | add(box(0.03, 0.09, 0.12, z0=0.045, at=(0.03,0,0))) | add(cyl(0.008, 0.15, axis=x, at=(0.05,0,0.08))) | mat("steel", color=(0.13,0.13,0.13), roughness=0.55)
+inst(_vise, at=[(-0.50, bg*0.45, 0), (0.56, bg*0.42, 0)], name="vise")
+
+# ================= СВЕТ И КАМЕРА =================
+world(color=(0.34,0.33,0.32), strength=0.75)
+light("area", at=(-0.55, bg*-0.55, 0.75), look=(0,0,0.1), color=(1.0,0.93,0.83), power=10, size=0.45)
+light("area", at=(0.75, bg*-0.35, 0.40), look=(0,0,0.12), color=(0.82,0.89,1.0), power=4, size=0.5)
+light("area", at=(0.15, bg*0.45, 0.55), look=(0,0,0.12), color=(1.0,0.88,0.70), power=8, size=0.25)
+light("area", at=(-0.1, bg*0.35, 0.85), look=(0, bg*0.85, 0.3), color=(1.0,0.86,0.66), power=3.5, size=0.3)
+# подсветка дульных срезов
+light("area", at=(-0.75, bg*-0.22, 0.24), look=(-0.17,0,0.17), color=(1.0,0.95,0.88), power=2.4, size=0.3)
+# длинный софтбокс: полоса блика вдоль стволов
+light("area", at=(0.0, bg*-0.5, 0.36), look=(0,0,0.14), color=(0.93,0.95,1.0), power=2.6, size=(0.9,0.09))
+camera(cam, tgt, fov=fov, aperture=blur, focus=sqrt((cam[0]-tgt[0])**2 + (cam[1]-tgt[1])**2 + (cam[2]-tgt[2])**2) - 0.02)
+render(size=(1280,720), spp=96, ground=false, exposure=-0.05)
