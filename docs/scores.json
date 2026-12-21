@@ -15,6 +15,22 @@
     "materials": 1,
     "geometry": 1
   },
+  "gpt-6-3-astra-high": {
+    "barrels": 1,
+    "shroud": 1,
+    "muzzle": 1,
+    "cylinder": 1,
+    "frame_ctrl": 1,
+    "gears": 1,
+    "scope": 1,
+    "tank": 1,
+    "pipes": 1,
+    "gauges": 0.5,
+    "grip": 1,
+    "stand": 1,
+    "materials": 1,
+    "geometry": 1
+  },
   "sonnet-5-6-high": {
     "barrels": 1,
     "shroud": 1,

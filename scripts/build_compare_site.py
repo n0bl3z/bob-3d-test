@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Generate standalone Bob 3D multi-model benchmark & comparison site.
+"""Generate standalone Bob 3D 4-model benchmark & comparison site.
 
 Strictly read-only with respect to worker worktrees and session logs.
 Copies available renders into compare/assets/ and builds compare/index.html + compare/data.json.
+Wall-clock time is intentionally excluded from ranking because models ran under different CPU contention.
 """
 
 from __future__ import annotations
@@ -13,7 +14,6 @@ import json
 import os
 import shutil
 import subprocess
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -23,34 +23,62 @@ COMPARE_DIR = PROJECT_ROOT / "compare"
 ASSETS_DIR = COMPARE_DIR / "assets"
 SCORES_FILE = COMPARE_DIR / "scores.json"
 
-# Verified 2026 standard API rates ($ per 1,000,000 tokens)
+# Verified 2026 standard API rates ($ per 1,000,000 tokens) + measured subscription quota deltas
 PRICING = {
     "opus-5-6-high": {
         "label": "Claude Opus 5.6 (high)",
         "provider": "Anthropic",
+        "plan": "Claude Pro",
         "model_id": "claude-opus-5-6",
         "accent": "#d97706",
         "input": 4.00,
         "output": 20.00,
         "cache_read": 0.20,
-        "cache_write_5m": 5.00,   # 1.25x input
-        "cache_write_1h": 8.00,   # 2.0x input
+        "cache_write_5m": 5.00,
+        "cache_write_1h": 8.00,
+        "quota_5h_pct": 5.6,
+        "quota_wk_pct": 0.7,
+        "quota_note": "~5.6% 5ч / ~0.7% нед. (из +8% / +1% на пару с Sonnet)",
         "worktree": Path("/home/n0blz/orca/workspaces/bob-3d-test/tern"),
         "final_dir": PROJECT_ROOT / "opus-5-6-high",
         "log_kind": "claude_jsonl",
         "log_glob": "/home/n0blz/.claude/projects/-home-n0blz-orca-workspaces-bob-3d-test-tern/*.jsonl",
         "dispatch_id": "ctx_892430c6aff5",
     },
+    "gpt-6-3-astra-high": {
+        "label": "GPT-6.3 Astra (high)",
+        "provider": "OpenAI",
+        "plan": "Codex Plus",
+        "model_id": "gpt-6.3-astra",
+        "accent": "#ec4899",
+        "input": 8.00,
+        "output": 40.00,
+        "cache_read": 0.40,
+        "cache_write_5m": 10.00,
+        "cache_write_1h": 10.00,
+        "quota_5h_pct": 17.0,
+        "quota_wk_pct": 2.0,
+        "quota_note": "+17.0% 5ч / +2.0% нед. (0%→17% и 38%→40% по логу Codex)",
+        "worktree": Path("/home/n0blz/orca/workspaces/bob-3d-test/escolar"),
+        "final_dir": PROJECT_ROOT / "gpt-6-3-astra-high",
+        "log_kind": "codex_rollout",
+        "log_glob": "/home/n0blz/.codex/sessions/2026/12/22/rollout-2026-12-22T02-49-40-01a29a94-ec25-72a3-8231-227497a3ae73.jsonl",
+        "dispatch_id": "ctx_315019c97f39",
+    },
     "sonnet-5-6-high": {
         "label": "Claude Sonnet 5.6 (high)",
         "provider": "Anthropic",
+        "plan": "Claude Pro",
         "model_id": "claude-sonnet-5-6",
         "accent": "#2563eb",
         "input": 2.00,
         "output": 10.00,
         "cache_read": 0.10,
-        "cache_write_5m": 2.50,   # 1.25x input
-        "cache_write_1h": 4.00,   # 2.0x input
+        "cache_write_5m": 2.50,
+        "cache_write_1h": 4.00,
+        "quota_5h_pct": 2.4,
+        "quota_wk_pct": 0.3,
+        "quota_note": "~2.4% 5ч / ~0.3% нед. (из +8% / +1% на пару с Opus)",
         "worktree": Path("/home/n0blz/orca/workspaces/bob-3d-test/hogfish"),
         "final_dir": PROJECT_ROOT / "sonnet-5-6-high",
         "log_kind": "claude_jsonl",
@@ -60,13 +88,17 @@ PRICING = {
     "gemini-4-neon-high": {
         "label": "Gemini 4 Neon (high)",
         "provider": "Google",
+        "plan": "Antigravity",
         "model_id": "gemini-4-neon",
         "accent": "#10b981",
         "input": 3.00,
-        "output": 15.00,          # includes thinking/reasoning tokens
+        "output": 15.00,
         "cache_read": 0.15,
         "cache_write_5m": 3.00,
         "cache_write_1h": 3.00,
+        "quota_5h_pct": 23.0,
+        "quota_wk_pct": 5.0,
+        "quota_note": "~22–24% 5ч / ~5% нед. (общий скачок 49%→75% и 61%→67%)",
         "worktree": Path("/home/n0blz/orca/workspaces/bob-3d-test/boxfish"),
         "final_dir": PROJECT_ROOT / "gemini-4-neon-high",
         "log_kind": "agy_transcript",
@@ -85,7 +117,7 @@ CHECKLIST_ITEMS = [
     ("scope", "Латунный оптический прицел с 2 кольцами, барабанчиками и линзами"),
     ("tank", "Подствольный медный/латунный баллон с рёбрами охлаждения"),
     ("pipes", "Медные трубки подачи и нижний вентиль/клапан"),
-    ("gauges", "Два круглых манометра с белыми циферблатами"),
+    ("gauges", "Два круглых манометра с белыми циферблатами (справа)"),
     ("grip", "Изогнутая ореховая рукоять, латунная спинка и кольцо снизу"),
     ("stand", "Деревянная подставка с латунными упорами на столе"),
     ("materials", "Материалы и свет (воронёная сталь, латунь, медь, орех)"),
@@ -93,27 +125,10 @@ CHECKLIST_ITEMS = [
 ]
 
 
-def parse_iso_ts(val: Any) -> float | None:
-    if not val:
-        return None
-    if isinstance(val, (int, float)):
-        return val / 1000.0 if val > 1e12 else float(val)
-    if isinstance(val, str):
-        try:
-            s = val.replace("Z", "+00:00")
-            return datetime.fromisoformat(s).timestamp()
-        except Exception:
-            return None
-    return None
-
-
 def parse_claude_jsonl(paths: list[str], pricing: dict[str, Any]) -> dict[str, Any]:
-    # Deduplicate streaming assistant chunks by message.id (last chunk carries final usage)
     by_msg_id: dict[str, dict[str, Any]] = {}
     anon_msgs: list[dict[str, Any]] = []
-    timestamps: list[float] = []
     tool_calls = 0
-    turns = 0
 
     for p in sorted(paths):
         try:
@@ -126,9 +141,6 @@ def parse_claude_jsonl(paths: list[str], pricing: dict[str, Any]) -> dict[str, A
                         obj = json.loads(line)
                     except Exception:
                         continue
-                    ts = parse_iso_ts(obj.get("timestamp"))
-                    if ts:
-                        timestamps.append(ts)
                     msg = obj.get("message")
                     if not isinstance(msg, dict):
                         continue
@@ -149,8 +161,6 @@ def parse_claude_jsonl(paths: list[str], pricing: dict[str, Any]) -> dict[str, A
             continue
 
     usages = list(by_msg_id.values()) + anon_msgs
-    turns = len(usages)
-
     inp = out = think = cache_read = cw_5m = cw_1h = cw_other = peak_ctx = 0
     for u in usages:
         i_tok = int(u.get("input_tokens") or 0)
@@ -176,11 +186,8 @@ def parse_claude_jsonl(paths: list[str], pricing: dict[str, Any]) -> dict[str, A
     cost_cache_read = (cache_read / 1e6) * pricing["cache_read"]
     cost_cache_write = ((cw_5m + cw_other) / 1e6) * pricing["cache_write_5m"] + (cw_1h / 1e6) * pricing["cache_write_1h"]
     cost_output = (out / 1e6) * pricing["output"]
-    cost_total = cost_input + cost_cache_read + cost_cache_write + cost_output
-
-    duration_s = (max(timestamps) - min(timestamps)) if len(timestamps) >= 2 else 0.0
     return {
-        "turns": turns,
+        "turns": len(usages),
         "tool_calls": tool_calls,
         "input_tokens": inp,
         "cache_read_tokens": cache_read,
@@ -190,26 +197,19 @@ def parse_claude_jsonl(paths: list[str], pricing: dict[str, Any]) -> dict[str, A
         "thinking_tokens": think,
         "total_tokens": inp + cache_read + cw_5m + cw_1h + cw_other + out,
         "peak_context": peak_ctx,
-        "duration_s": round(duration_s, 1),
-        "first_ts": min(timestamps) if timestamps else None,
-        "last_ts": max(timestamps) if timestamps else None,
         "cost": {
             "input": round(cost_input, 4),
             "cache_read": round(cost_cache_read, 4),
             "cache_write": round(cost_cache_write, 4),
             "output": round(cost_output, 4),
-            "total": round(cost_total, 4),
+            "total": round(cost_input + cost_cache_read + cost_cache_write + cost_output, 4),
         },
-        "log_files": len(paths),
     }
 
 
-def parse_agy_transcript(paths: list[str], pricing: dict[str, Any]) -> dict[str, Any]:
-    timestamps: list[float] = []
-    turns = 0
-    tool_calls = 0
-    inp = cache_read = out = peak_ctx = 0
-
+def parse_codex_rollout(paths: list[str], pricing: dict[str, Any]) -> dict[str, Any]:
+    last_u: dict[str, Any] = {}
+    turns = tools = peak_ctx = 0
     for p in sorted(paths):
         try:
             with open(p, encoding="utf-8", errors="replace") as f:
@@ -221,9 +221,67 @@ def parse_agy_transcript(paths: list[str], pricing: dict[str, Any]) -> dict[str,
                         obj = json.loads(line)
                     except Exception:
                         continue
-                    ts = parse_iso_ts(obj.get("timestamp") or obj.get("ts"))
-                    if ts:
-                        timestamps.append(ts)
+                    pl = obj.get("payload") or {}
+                    t = pl.get("type")
+                    if t == "token_count":
+                        info = pl.get("info") or {}
+                        tu = info.get("total_token_usage")
+                        lu = info.get("last_token_usage")
+                        if tu:
+                            last_u = tu
+                        if lu:
+                            turns += 1
+                            peak_ctx = max(peak_ctx, int(lu.get("input_tokens") or 0))
+                    elif t in ("function_call", "custom_tool_call"):
+                        tools += 1
+        except OSError:
+            continue
+
+    total_in = int(last_u.get("input_tokens") or 0)
+    cache_read = int(last_u.get("cached_input_tokens") or 0)
+    cw = int(last_u.get("cache_write_input_tokens") or 0)
+    uncached_in = max(0, total_in - cache_read - cw)
+    out = int(last_u.get("output_tokens") or 0)
+    think = int(last_u.get("reasoning_output_tokens") or 0)
+
+    cost_input = (uncached_in / 1e6) * pricing["input"]
+    cost_cache_read = (cache_read / 1e6) * pricing["cache_read"]
+    cost_cache_write = (cw / 1e6) * pricing["cache_write_5m"]
+    cost_output = (out / 1e6) * pricing["output"]
+    return {
+        "turns": turns,
+        "tool_calls": tools,
+        "input_tokens": uncached_in,
+        "cache_read_tokens": cache_read,
+        "cache_write_5m_tokens": cw,
+        "cache_write_1h_tokens": 0,
+        "output_tokens": out,
+        "thinking_tokens": think,
+        "total_tokens": total_in + out,
+        "peak_context": peak_ctx,
+        "cost": {
+            "input": round(cost_input, 4),
+            "cache_read": round(cost_cache_read, 4),
+            "cache_write": round(cost_cache_write, 4),
+            "output": round(cost_output, 4),
+            "total": round(cost_input + cost_cache_read + cost_cache_write + cost_output, 4),
+        },
+    }
+
+
+def parse_agy_transcript(paths: list[str], pricing: dict[str, Any]) -> dict[str, Any]:
+    turns = tool_calls = inp = cache_read = out = peak_ctx = 0
+    for p in sorted(paths):
+        try:
+            with open(p, encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        obj = json.loads(line)
+                    except Exception:
+                        continue
                     tcs = obj.get("tool_calls")
                     if isinstance(tcs, list):
                         tool_calls += len(tcs)
@@ -242,9 +300,6 @@ def parse_agy_transcript(paths: list[str], pricing: dict[str, Any]) -> dict[str,
     cost_input = (inp / 1e6) * pricing["input"]
     cost_cache_read = (cache_read / 1e6) * pricing["cache_read"]
     cost_output = (out / 1e6) * pricing["output"]
-    cost_total = cost_input + cost_cache_read + cost_output
-
-    duration_s = (max(timestamps) - min(timestamps)) if len(timestamps) >= 2 else 0.0
     return {
         "turns": turns,
         "tool_calls": tool_calls,
@@ -256,17 +311,13 @@ def parse_agy_transcript(paths: list[str], pricing: dict[str, Any]) -> dict[str,
         "thinking_tokens": 0,
         "total_tokens": inp + cache_read + out,
         "peak_context": peak_ctx,
-        "duration_s": round(duration_s, 1),
-        "first_ts": min(timestamps) if timestamps else None,
-        "last_ts": max(timestamps) if timestamps else None,
         "cost": {
             "input": round(cost_input, 4),
             "cache_read": round(cost_cache_read, 4),
             "cache_write": 0.0,
             "output": round(cost_output, 4),
-            "total": round(cost_total, 4),
+            "total": round(cost_input + cost_cache_read + cost_output, 4),
         },
-        "log_files": len(paths),
     }
 
 
@@ -281,10 +332,8 @@ def get_orca_states() -> dict[str, dict[str, Any]]:
 
 
 def inspect_bob_model(key: str, cfg: dict[str, Any]) -> dict[str, Any]:
-    # Prefer merged final_dir in main repo; otherwise read-only peek inside worker worktree folder
     src_dir = cfg["final_dir"] if cfg["final_dir"].exists() else (cfg["worktree"] / key)
     out: dict[str, Any] = {
-        "source_dir": str(src_dir),
         "exists": src_dir.exists(),
         "pipe_lines": 0,
         "glb_kb": None,
@@ -299,9 +348,7 @@ def inspect_bob_model(key: str, cfg: dict[str, Any]) -> dict[str, Any]:
     if not src_dir.exists():
         return out
 
-    files = sorted(p.name for p in src_dir.iterdir() if p.is_file())
-    out["files"] = files
-
+    out["files"] = sorted(p.name for p in src_dir.iterdir() if p.is_file())
     pipe_file = src_dir / "revolver.pipe"
     if not pipe_file.exists():
         pipes = sorted(src_dir.glob("*.pipe"))
@@ -312,7 +359,6 @@ def inspect_bob_model(key: str, cfg: dict[str, Any]) -> dict[str, Any]:
             out["pipe_lines"] = sum(1 for _ in pipe_file.open(encoding="utf-8", errors="replace"))
         except OSError:
             pass
-        # Fast read-only geometry check via bob eval --scene --json (no render, takes <1s)
         try:
             res = subprocess.run(
                 ["/home/n0blz/.local/bin/bob", "eval", "--scene", "--json", str(pipe_file)],
@@ -335,7 +381,6 @@ def inspect_bob_model(key: str, cfg: dict[str, Any]) -> dict[str, Any]:
     if glb_file.exists():
         out["glb_kb"] = round(glb_file.stat().st_size / 1024.0, 1)
 
-    # Copy PNG renders into compare/assets/<key>_<name>
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
     for png in sorted(src_dir.glob("*.png")):
         dest_name = f"{key}__{png.name}"
@@ -346,12 +391,14 @@ def inspect_bob_model(key: str, cfg: dict[str, Any]) -> dict[str, Any]:
             low = png.name.lower()
             if "preview" in low:
                 role = "preview"
-            elif "side" in low or "left" in low:
+            elif "side" in low or "left" in low and "34" not in low:
                 role = "side"
-            elif "34" in low or "hero" in low or "front" in low:
-                role = "hero34"
+            elif "detail" in low:
+                role = "detail"
             elif "right" in low:
                 role = "right"
+            elif "34" in low or "hero" in low or "front" in low:
+                role = "hero34"
             out["renders"][png.name] = {
                 "asset": f"assets/{dest_name}",
                 "role": role,
@@ -368,13 +415,6 @@ def fmt_num(n: int | float | None) -> str:
     return f"{int(round(n)):,}".replace(",", " ")
 
 
-def fmt_dur(sec: float | None) -> str:
-    if not sec or sec <= 0:
-        return "—"
-    m, s = divmod(int(round(sec)), 60)
-    return f"{m}м {s:02d}с" if m else f"{s}с"
-
-
 def load_scores() -> dict[str, dict[str, Any]]:
     if SCORES_FILE.exists():
         try:
@@ -386,8 +426,14 @@ def load_scores() -> dict[str, dict[str, Any]]:
 
 def build_html(data: dict[str, Any]) -> str:
     models = data["models"]
+    scores = data["scores"]
+    max_pts = len(data["checklist"])
     data_json = json.dumps(data, ensure_ascii=False)
     generated = data["generated_at"]
+
+    def score_sum(key: str) -> float:
+        s = scores.get(key) or {}
+        return sum(v for v in s.values() if isinstance(v, (int, float)))
 
     def card_html(m: dict[str, Any]) -> str:
         st = m["state"]
@@ -395,6 +441,9 @@ def build_html(data: dict[str, Any]) -> str:
         badge_txt = "Готово" if st == "completed" else ("В работе..." if st == "working" else st)
         u = m["usage"]
         g = m["geometry"]
+        sc = score_sum(m["key"])
+        pct = round((sc / max_pts) * 100) if max_pts else 0
+        cpb = f"${(u['cost']['total'] / sc):.3f}" if sc > 0 else "—"
         wt = f'{g["watertight_count"]}/{g["parts_count"]}' if g["parts_count"] is not None else "—"
         faces = fmt_num(g["total_faces"])
         return f"""
@@ -407,23 +456,24 @@ def build_html(data: dict[str, Any]) -> str:
             <span class="badge {badge_cls}">{badge_txt}</span>
           </div>
           <div class="kpi-grid">
-            <div class="stat"><span class="stat-label">API стоимость</span><strong class="stat-val">${u['cost']['total']:.3f}</strong></div>
-            <div class="stat"><span class="stat-label">Время</span><strong class="stat-val">{fmt_dur(m['elapsed_s'])}</strong></div>
-            <div class="stat"><span class="stat-label">Всего токенов</span><strong class="stat-val">{fmt_num(u['total_tokens'])}</strong></div>
+            <div class="stat"><span class="stat-label">Точность по референсу</span><strong class="stat-val">{sc:g}/{max_pts} ({pct}%)</strong></div>
+            <div class="stat"><span class="stat-label">API стоимость</span><strong class="stat-val">${u['cost']['total']:.2f} ({cpb}/б)</strong></div>
+            <div class="stat"><span class="stat-label">Расход лимита ({html.escape(m['plan'])})</span><strong class="stat-val">~{m['quota_5h_pct']:g}% 5ч · {m['quota_wk_pct']:g}% нед.</strong></div>
             <div class="stat"><span class="stat-label">Output токены</span><strong class="stat-val">{fmt_num(u['output_tokens'])}</strong></div>
             <div class="stat"><span class="stat-label">Ходов / вызовов</span><strong class="stat-val">{u['turns']} / {u['tool_calls']}</strong></div>
-            <div class="stat"><span class="stat-label">Детали (watertight)</span><strong class="stat-val">{wt} ({faces} фейсов)</strong></div>
+            <div class="stat"><span class="stat-label">Детали (watertight)</span><strong class="stat-val">{wt} ({faces} ф.)</strong></div>
           </div>
         </article>"""
 
     cards_markup = "\n".join(card_html(m) for m in models)
+    acc_headers = "".join(f'<th class="num">{html.escape(m["label"].replace(" (high)", ""))}</th>' for m in models)
 
     return f"""<!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Bob 3D Benchmark — Opus 5.6 vs Sonnet 5.6 vs Gemini 4 Neon</title>
+<title>Bob 3D Benchmark — Opus 5.6 vs GPT-6.3 Astra vs Sonnet 5.6 vs Gemini 4 Neon</title>
 <style>
   :root {{
     color-scheme: dark light;
@@ -460,13 +510,13 @@ def build_html(data: dict[str, Any]) -> str:
     line-height: 1.5;
   }}
   .wrap {{
-    max-width: 1380px;
+    max-width: 1440px;
     margin: 0 auto;
     padding: 24px 20px 64px;
   }}
   header.hero {{
     display: grid;
-    grid-template-columns: 1.2fr 1fr;
+    grid-template-columns: 1.25fr 1fr;
     gap: 20px;
     align-items: center;
     background: var(--surface);
@@ -485,10 +535,10 @@ def build_html(data: dict[str, Any]) -> str:
     color: var(--accent);
     font-weight: 700;
   }}
-  h1 {{ margin: 6px 0 10px; font-size: clamp(1.4rem, 2.5vw, 2rem); line-height: 1.2; }}
-  h2 {{ margin: 32px 0 14px; font-size: 1.25rem; display: flex; align-items: center; gap: 10px; }}
-  p.sub {{ margin: 0 0 12px; color: var(--muted); font-size: 0.95rem; }}
-  .meta-row {{ display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.82rem; color: var(--muted); }}
+  h1 {{ margin: 6px 0 10px; font-size: clamp(1.35rem, 2.4vw, 1.95rem); line-height: 1.2; }}
+  h2 {{ margin: 32px 0 14px; font-size: 1.22rem; display: flex; align-items: center; gap: 10px; }}
+  p.sub {{ margin: 0 0 12px; color: var(--muted); font-size: 0.94rem; }}
+  .meta-row {{ display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.8rem; color: var(--muted); }}
   .pill {{
     background: var(--surface-2);
     border: 1px solid var(--border);
@@ -506,44 +556,35 @@ def build_html(data: dict[str, Any]) -> str:
   .ref-box img {{ display: block; width: 100%; height: auto; }}
   .ref-cap {{
     position: absolute; bottom: 8px; right: 8px;
-    background: rgba(0,0,0,0.72); color: #fff;
+    background: rgba(0,0,0,0.74); color: #fff;
     padding: 4px 10px; border-radius: 999px; font-size: 0.78rem;
   }}
 
   .cards {{
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
-    gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 14px;
   }}
   .kpi-card {{
     background: var(--surface);
     border: 1px solid var(--border);
     border-top: 3px solid var(--m-accent);
     border-radius: var(--radius);
-    padding: 18px;
+    padding: 16px;
   }}
-  .kpi-head {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 14px; }}
-  .kpi-head h3 {{ margin: 2px 0 0; font-size: 1.08rem; }}
-  .kpi-provider {{ font-size: 0.78rem; color: var(--muted); }}
+  .kpi-head {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px; }}
+  .kpi-head h3 {{ margin: 2px 0 0; font-size: 1.04rem; }}
+  .kpi-provider {{ font-size: 0.76rem; color: var(--muted); }}
   .kpi-provider code {{ font-family: var(--mono); }}
-  .badge {{ font-size: 0.75rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }}
+  .badge {{ font-size: 0.74rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }}
   .badge-done {{ background: rgba(16,185,129,0.16); color: #34d399; border: 1px solid rgba(16,185,129,0.4); }}
   .badge-work {{ background: rgba(245,158,11,0.16); color: #fbbf24; border: 1px solid rgba(245,158,11,0.4); }}
   .badge-other {{ background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }}
-  .kpi-grid {{
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-  }}
-  .stat {{
-    background: var(--surface-2);
-    border-radius: 8px;
-    padding: 9px 11px;
-  }}
-  .stat-label {{ display: block; font-size: 0.74rem; color: var(--muted); }}
-  .stat-val {{ font-size: 1.02rem; font-family: var(--mono); }}
+  .kpi-grid {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }}
+  .stat {{ background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }}
+  .stat-label {{ display: block; font-size: 0.72rem; color: var(--muted); }}
+  .stat-val {{ font-size: 0.94rem; font-family: var(--mono); }}
 
-  /* Gallery */
   .tabs {{ display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }}
   .tab-btn {{
     background: var(--surface);
@@ -563,8 +604,8 @@ def build_html(data: dict[str, Any]) -> str:
   }}
   .gallery-grid {{
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-    gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+    gap: 14px;
   }}
   .render-card {{
     background: var(--surface);
@@ -593,33 +634,17 @@ def build_html(data: dict[str, Any]) -> str:
     font-size: 0.88rem;
     overflow: hidden;
   }}
-  .render-stage img {{
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    cursor: zoom-in;
-    display: block;
-  }}
+  .render-stage img {{ width: 100%; height: 100%; object-fit: contain; cursor: zoom-in; display: block; }}
   .render-thumbs {{
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 8px 12px;
-    border-top: 1px solid var(--border);
-    background: var(--surface-2);
+    display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px;
+    border-top: 1px solid var(--border); background: var(--surface-2);
   }}
   .thumb-btn {{
-    font-size: 0.76rem;
-    padding: 3px 8px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--fg);
-    cursor: pointer;
+    font-size: 0.75rem; padding: 3px 8px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--fg); cursor: pointer;
   }}
   .thumb-btn.active {{ border-color: var(--accent); color: var(--accent); font-weight: 600; }}
 
-  /* Split compare */
   .compare-panel {{
     background: var(--surface);
     border: 1px solid var(--border);
@@ -628,48 +653,22 @@ def build_html(data: dict[str, Any]) -> str:
   }}
   .compare-controls {{ display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; }}
   .compare-controls select {{
-    background: var(--surface-2);
-    color: var(--fg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 6px 10px;
-    font-size: 0.88rem;
+    background: var(--surface-2); color: var(--fg); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; font-size: 0.88rem;
   }}
   .slider-stage {{
-    position: relative;
-    width: 100%;
-    max-width: 960px;
-    aspect-ratio: 16 / 9;
-    margin: 0 auto;
-    background: #090b0e;
-    border-radius: 10px;
-    overflow: hidden;
-    border: 1px solid var(--border);
-    user-select: none;
+    position: relative; width: 100%; max-width: 960px; aspect-ratio: 16 / 9;
+    margin: 0 auto; background: #090b0e; border-radius: 10px; overflow: hidden;
+    border: 1px solid var(--border); user-select: none;
   }}
-  .slider-stage img {{
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    pointer-events: none;
-  }}
+  .slider-stage img {{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }}
   .slider-top {{ clip-path: inset(0 50% 0 0); }}
-  .slider-line {{
-    position: absolute; top: 0; bottom: 0; left: 50%;
-    width: 2px; background: var(--accent);
-    pointer-events: none;
-  }}
-  .slider-range {{
-    width: 100%; max-width: 960px; display: block; margin: 10px auto 0;
-    accent-color: var(--accent);
-  }}
+  .slider-line {{ position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: var(--accent); pointer-events: none; }}
+  .slider-range {{ width: 100%; max-width: 960px; display: block; margin: 10px auto 0; accent-color: var(--accent); }}
 
-  /* Charts */
   .charts-grid {{
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
     gap: 16px;
   }}
   .chart-box {{
@@ -680,80 +679,35 @@ def build_html(data: dict[str, Any]) -> str:
   }}
   .chart-box h3 {{ margin: 0 0 12px; font-size: 1rem; }}
   .bar-row {{ margin-bottom: 12px; }}
-  .bar-meta {{ display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 4px; }}
-  .bar-track {{
-    height: 22px;
-    background: var(--surface-2);
-    border-radius: 6px;
-    overflow: hidden;
-    display: flex;
-  }}
+  .bar-meta {{ display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 4px; gap: 8px; }}
+  .bar-track {{ height: 22px; background: var(--surface-2); border-radius: 6px; overflow: hidden; display: flex; }}
   .bar-seg {{ height: 100%; transition: width 0.25s ease; }}
   .legend {{ display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 0.78rem; color: var(--muted); }}
   .dot {{ display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: middle; }}
 
-  /* Responsive Table (modern-web-guidance) */
   .table-wrapper {{
-    overflow: auto;
-    max-inline-size: 100%;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--surface);
-    container-type: inline-size;
+    overflow: auto; max-inline-size: 100%; border: 1px solid var(--border);
+    border-radius: var(--radius); background: var(--surface); container-type: inline-size;
   }}
-  table {{
-    width: 100%;
-    border-collapse: separate;
-    border-spacing: 0;
-    font-size: 0.88rem;
-  }}
-  caption {{
-    text-align: left;
-    padding: 12px 14px;
-    font-weight: 600;
-    color: var(--muted);
-    border-bottom: 1px solid var(--border);
-  }}
+  table {{ width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.86rem; }}
+  caption {{ text-align: left; padding: 12px 14px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--border); }}
   thead th {{
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 1;
-    background: var(--surface-2);
-    padding: 10px 12px;
-    text-align: left;
-    border-bottom: 1px solid var(--border);
-    white-space: nowrap;
+    position: sticky; inset-block-start: 0; z-index: 1; background: var(--surface-2);
+    padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap;
   }}
-  tbody th, tbody td {{
-    padding: 9px 12px;
-    border-bottom: 1px solid var(--border);
-    vertical-align: middle;
-  }}
-  tbody th {{
-    position: sticky;
-    inset-inline-start: 0;
-    background: var(--surface);
-    text-align: left;
-    font-weight: 600;
-  }}
+  tbody th, tbody td {{ padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }}
+  tbody th {{ position: sticky; inset-inline-start: 0; background: var(--surface); text-align: left; font-weight: 600; }}
   td.num, th.num {{ text-align: right; font-family: var(--mono); }}
   .score-btn {{
-    min-width: 58px;
-    padding: 4px 10px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-    color: var(--fg);
-    font-family: var(--mono);
-    font-weight: 700;
-    cursor: pointer;
+    min-width: 56px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--fg); font-family: var(--mono); font-weight: 700; cursor: pointer;
   }}
   .score-btn[data-v="1"] {{ background: rgba(16,185,129,0.2); border-color: #10b981; color: #34d399; }}
   .score-btn[data-v="0.5"] {{ background: rgba(245,158,11,0.2); border-color: #f59e0b; color: #fbbf24; }}
   .score-btn[data-v="0"] {{ background: rgba(239,68,68,0.18); border-color: #ef4444; color: #f87171; }}
   .score-actions {{ display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }}
 
-  @container (width < 640px) {{
+  @container (width < 680px) {{
     table.responsive-cards, .responsive-cards thead, .responsive-cards tbody,
     .responsive-cards tr, .responsive-cards th, .responsive-cards td {{ display: block; }}
     .responsive-cards thead {{ display: none; }}
@@ -763,46 +717,31 @@ def build_html(data: dict[str, Any]) -> str:
     .responsive-cards td::before {{ content: attr(data-label); color: var(--muted); font-family: var(--sans); text-align: left; }}
   }}
 
-  /* Light-dismiss native <dialog> (modern-web-guidance) */
   dialog.lightbox {{
-    padding: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--surface);
-    color: var(--fg);
-    max-width: min(94vw, 1320px);
-    max-height: 92vh;
-    overflow: hidden;
+    padding: 0; border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--surface); color: var(--fg); max-width: min(94vw, 1320px); max-height: 92vh; overflow: hidden;
   }}
-  dialog.lightbox::backdrop {{
-    background: rgba(0, 0, 0, 0.78);
-    backdrop-filter: blur(4px);
-  }}
-  .lb-bar {{
-    display: flex; justify-content: space-between; align-items: center; gap: 12px;
-    padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--surface-2);
-  }}
+  dialog.lightbox::backdrop {{ background: rgba(0, 0, 0, 0.78); backdrop-filter: blur(4px); }}
+  .lb-bar {{ display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--surface-2); }}
   .lb-body {{ padding: 12px; background: #090b0e; display: flex; justify-content: center; }}
   .lb-body img {{ max-width: 100%; max-height: 78vh; object-fit: contain; display: block; }}
-  .btn-close {{
-    background: var(--surface); color: var(--fg); border: 1px solid var(--border);
-    border-radius: 6px; padding: 5px 11px; cursor: pointer;
-  }}
+  .btn-close {{ background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: 6px; padding: 5px 11px; cursor: pointer; }}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="hero">
     <div>
-      <div class="eyebrow">Слепой тест 3D-моделирования в Bob v1.0.3</div>
-      <h1>Стимпанк-револьвер: Opus 5.6 vs Sonnet 5.6 vs Gemini 4 Neon</h1>
+      <div class="eyebrow">Слепой тест 3D-моделирования в Bob v1.0.3 · 4 модели</div>
+      <h1>Стимпанк-револьвер: Opus 5.6 vs GPT-6.3 Astra vs Sonnet 5.6 vs Gemini 4 Neon</h1>
       <p class="sub">
-        Все три модели получили абсолютно одинаковое задание по 4-ракурсному референсу без упоминания теста.
-        Здесь собраны реальные токены из логов сессий, перерасчёт по API-тарифам 2026 года, скорость, проверки геометрии Bob и чеклист точности.
+        Все 4 модели получили одинаковое задание по 4-ракурсному референсу в чистых изолированных ворктри без упоминания теста.
+        Время выполнения намеренно исключено из сравнения (первые 3 модели делили CPU при параллельном рендеринге, а Astra запускалась отдельно) — сравниваем <strong>точность</strong>, <strong>перерасчёт по API ($)</strong>, <strong>расход лимитов подписок (%)</strong> и <strong>геометрию Bob</strong>.
       </p>
       <div class="meta-row">
         <span class="pill">Обновлено: {html.escape(generated)}</span>
         <span class="pill">Opus 5.6: $4/$20 · кэш $0.20</span>
+        <span class="pill">GPT-6.3 Astra: $8/$40 · кэш $0.40</span>
         <span class="pill">Sonnet 5.6: $2/$10 · кэш $0.10</span>
         <span class="pill">Gemini 4 Neon: $3/$15 · кэш $0.15</span>
       </div>
@@ -822,7 +761,7 @@ def build_html(data: dict[str, Any]) -> str:
     <button class="tab-btn" data-view="hero34" aria-pressed="true">Ракурс 3/4 (главный)</button>
     <button class="tab-btn" data-view="side" aria-pressed="false">Профиль</button>
     <button class="tab-btn" data-view="right" aria-pressed="false">Правая сторона</button>
-    <button class="tab-btn" data-view="preview" aria-pressed="false">Превью</button>
+    <button class="tab-btn" data-view="detail" aria-pressed="false">Крупный план</button>
   </div>
   <div class="gallery-grid" id="galleryGrid"></div>
 
@@ -840,7 +779,7 @@ def build_html(data: dict[str, Any]) -> str:
     <input type="range" min="0" max="100" value="50" id="sliderRange" class="slider-range" aria-label="Позиция шторки сравнения" />
   </div>
 
-  <h2>3. Стоимость в пересчёте на API, токены и скорость</h2>
+  <h2>3. Стоимость по API ($), расход лимита подписки (%) и точность</h2>
   <div class="charts-grid">
     <div class="chart-box">
       <h3>Перерасчёт стоимости по API ($)</h3>
@@ -853,20 +792,23 @@ def build_html(data: dict[str, Any]) -> str:
       </div>
     </div>
     <div class="chart-box">
-      <h3>Скорость выполнения и нагрузка</h3>
-      <div id="speedChart"></div>
+      <h3>Расход 5-часового лимита подписки (%)</h3>
+      <div id="quotaChart"></div>
+      <p style="font-size:0.78rem;color:var(--muted);margin:10px 0 0">
+        Claude Pro: Opus+Sonnet вместе съели +8% (разделено 70/30 по API-стоимости). Codex Plus: точная дельта 0%→17% из лога. Antigravity: ~22–24% из 49%→75%.
+      </p>
     </div>
   </div>
 
-  <h2>4. Детальная таблица метрик (токены, API $, геометрия Bob)</h2>
+  <h2>4. Детальная таблица метрик (токены, API $, лимиты, геометрия Bob)</h2>
   <div tabindex="0" role="region" aria-labelledby="metrics-cap" class="table-wrapper">
     <table class="responsive-cards">
-      <caption id="metrics-cap">Точные замеры из read-only логов сессий и bob eval --scene --json</caption>
+      <caption id="metrics-cap">Точные замеры из read-only логов сессий и bob eval --scene --json (время исключено из-за разной загрузки CPU)</caption>
       <thead>
         <tr>
           <th>Модель</th>
-          <th class="num">Статус</th>
-          <th class="num">Время</th>
+          <th class="num">Точность</th>
+          <th class="num">Лимит 5ч / нед.</th>
           <th class="num">Ходы / Tools</th>
           <th class="num">Input (нов.)</th>
           <th class="num">Cache Write</th>
@@ -889,9 +831,7 @@ def build_html(data: dict[str, Any]) -> str:
       <thead>
         <tr>
           <th>Элемент стимпанк-револьвера</th>
-          <th class="num">Opus 5.6</th>
-          <th class="num">Sonnet 5.6</th>
-          <th class="num">Gemini 4 Neon</th>
+          {acc_headers}
         </tr>
       </thead>
       <tbody id="accuracyBody"></tbody>
@@ -914,16 +854,11 @@ def build_html(data: dict[str, Any]) -> str:
 
 <script>
 const DATA = {data_json};
-const STORAGE_KEY = 'bob3d_revolver_scores_v1';
+const STORAGE_KEY = 'bob3d_revolver_scores_v2';
 
 function fmt(n) {{
   if (n === null || n === undefined) return '—';
   return Math.round(n).toLocaleString('ru-RU');
-}}
-function fmtDur(s) {{
-  if (!s || s <= 0) return '—';
-  const m = Math.floor(s / 60), r = Math.round(s % 60);
-  return m ? `${{m}}м ${{String(r).padStart(2,'0')}}с` : `${{r}}с`;
 }}
 
 function openLightbox(src, title) {{
@@ -934,7 +869,6 @@ function openLightbox(src, title) {{
   dlg.showModal();
 }}
 
-// Gallery
 let currentView = 'hero34';
 function pickRender(model, role) {{
   const entries = Object.entries(model.geometry.renders || {{}});
@@ -957,22 +891,19 @@ function renderGallery() {{
     card.innerHTML = `
       <div class="render-head" style="border-top: 3px solid ${{m.accent}}">
         <span>${{m.label}}</span>
-        <span style="color:var(--muted);font-size:0.78rem">${{picked ? picked.name : 'ожидаем рендер...'}}</span>
+        <span style="color:var(--muted);font-size:0.78rem">${{picked ? picked.name : 'нет'}}</span>
       </div>
       <div class="render-stage">
         ${{picked
           ? `<img src="${{picked.asset}}" alt="${{m.label}} — ${{picked.name}}" onclick="openLightbox('${{picked.asset}}', '${{m.label}} · ${{picked.name}}')" />`
-          : `<span>${{m.state === 'working' ? 'Воркер ещё моделирует/рендерит...' : 'Рендер не найден'}}</span>`
+          : '<span>Рендер не найден</span>'
         }}
       </div>
       <div class="render-thumbs">
-        ${{entries.length
-          ? entries.map(([name, info]) =>
-              `<button class="thumb-btn ${{picked && picked.name === name ? 'active' : ''}}"
-                onclick="setCardImg(this, '${{info.asset}}', '${{m.label}} · ${{name}}', '${{name}}')">${{name}} (${{info.kb}} KB)</button>`
-            ).join('')
-          : '<span style="font-size:0.76rem;color:var(--muted)">Файлы появятся после завершения рендера</span>'
-        }}
+        ${{entries.map(([name, info]) =>
+          `<button class="thumb-btn ${{picked && picked.name === name ? 'active' : ''}}"
+            onclick="setCardImg(this, '${{info.asset}}', '${{m.label}} · ${{name}}', '${{name}}')">${{name}} (${{info.kb}} KB)</button>`
+        ).join('')}}
       </div>
     `;
     grid.appendChild(card);
@@ -980,8 +911,7 @@ function renderGallery() {{
 }}
 window.setCardImg = function(btn, src, title, fname) {{
   const card = btn.closest('.render-card');
-  const stage = card.querySelector('.render-stage');
-  stage.innerHTML = `<img src="${{src}}" alt="${{title}}" onclick="openLightbox('${{src}}', '${{title}}')" />`;
+  card.querySelector('.render-stage').innerHTML = `<img src="${{src}}" alt="${{title}}" onclick="openLightbox('${{src}}', '${{title}}')" />`;
   card.querySelector('.render-head span:last-child').textContent = fname;
   card.querySelectorAll('.thumb-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
@@ -994,7 +924,6 @@ document.getElementById('viewTabs').addEventListener('click', (e) => {{
   renderGallery();
 }});
 
-// Split compare
 function initCompare() {{
   const opts = [{{ label: 'Референс (4 ракурса)', src: 'assets/reference.jpg' }}];
   for (const m of DATA.models) {{
@@ -1025,66 +954,32 @@ function initCompare() {{
   setPos(50);
 }}
 
-// Charts
 function renderCharts() {{
   const maxCost = Math.max(0.01, ...DATA.models.map(m => m.usage.cost.total));
   document.getElementById('costChart').innerHTML = DATA.models.map(m => {{
     const c = m.usage.cost;
-    const wOut = (c.output / maxCost) * 100;
-    const wIn = (c.input / maxCost) * 100;
-    const wCW = (c.cache_write / maxCost) * 100;
-    const wCR = (c.cache_read / maxCost) * 100;
     return `
       <div class="bar-row">
         <div class="bar-meta"><strong>${{m.label}}</strong><code>$${{c.total.toFixed(4)}}</code></div>
         <div class="bar-track" title="Output $${{c.output}} | Input $${{c.input}} | CacheWrite $${{c.cache_write}} | CacheRead $${{c.cache_read}}">
-          <div class="bar-seg" style="width:${{wOut}}%;background:#f59e0b"></div>
-          <div class="bar-seg" style="width:${{wIn}}%;background:#3b82f6"></div>
-          <div class="bar-seg" style="width:${{wCW}}%;background:#a855f7"></div>
-          <div class="bar-seg" style="width:${{wCR}}%;background:#10b981"></div>
+          <div class="bar-seg" style="width:${{(c.output/maxCost)*100}}%;background:#f59e0b"></div>
+          <div class="bar-seg" style="width:${{(c.input/maxCost)*100}}%;background:#3b82f6"></div>
+          <div class="bar-seg" style="width:${{(c.cache_write/maxCost)*100}}%;background:#a855f7"></div>
+          <div class="bar-seg" style="width:${{(c.cache_read/maxCost)*100}}%;background:#10b981"></div>
         </div>
       </div>`;
   }}).join('');
 
-  const maxSec = Math.max(1, ...DATA.models.map(m => m.elapsed_s || 0));
-  document.getElementById('speedChart').innerHTML = DATA.models.map(m => {{
-    const pct = ((m.elapsed_s || 0) / maxSec) * 100;
-    const tpm = m.elapsed_s > 0 ? ((m.usage.output_tokens / m.elapsed_s)).toFixed(1) : '—';
-    return `
-      <div class="bar-row">
-        <div class="bar-meta"><strong>${{m.label}}</strong><code>${{fmtDur(m.elapsed_s)}} · ${{tpm}} out tok/s</code></div>
-        <div class="bar-track">
-          <div class="bar-seg" style="width:${{pct}}%;background:${{m.accent}}"></div>
-        </div>
-      </div>`;
-  }}).join('');
+  const maxQ = Math.max(1, ...DATA.models.map(m => m.quota_5h_pct || 0));
+  document.getElementById('quotaChart').innerHTML = DATA.models.map(m => `
+    <div class="bar-row">
+      <div class="bar-meta"><strong>${{m.label}}</strong><code>~${{m.quota_5h_pct}}% 5ч · ${{m.quota_wk_pct}}% нед. (${{m.plan}})</code></div>
+      <div class="bar-track" title="${{m.quota_note}}">
+        <div class="bar-seg" style="width:${{(m.quota_5h_pct/maxQ)*100}}%;background:${{m.accent}}"></div>
+      </div>
+    </div>`).join('');
 }}
 
-// Metrics table
-function renderMetricsTable() {{
-  document.getElementById('metricsBody').innerHTML = DATA.models.map(m => {{
-    const u = m.usage, g = m.geometry;
-    const cw = u.cache_write_5m_tokens + u.cache_write_1h_tokens;
-    const wt = g.parts_count !== null ? `${{g.parts_count}} / ${{g.watertight_count}} WT` : '—';
-    const fg = g.total_faces !== null ? `${{fmt(g.total_faces)}} · ${{g.glb_kb ?? '—'}} KB` : '—';
-    return `<tr>
-      <th>${{m.label}}</th>
-      <td class="num" data-label="Статус">${{m.state}}</td>
-      <td class="num" data-label="Время">${{fmtDur(m.elapsed_s)}}</td>
-      <td class="num" data-label="Ходы / Tools">${{u.turns}} / ${{u.tool_calls}}</td>
-      <td class="num" data-label="Input (нов.)">${{fmt(u.input_tokens)}}</td>
-      <td class="num" data-label="Cache Write">${{fmt(cw)}}</td>
-      <td class="num" data-label="Cache Read">${{fmt(u.cache_read_tokens)}}</td>
-      <td class="num" data-label="Output">${{fmt(u.output_tokens)}}</td>
-      <td class="num" data-label="Пик контекста">${{fmt(u.peak_context)}}</td>
-      <td class="num" data-label="API $"><strong>$${{u.cost.total.toFixed(4)}}</strong></td>
-      <td class="num" data-label="Детали / WT">${{wt}}</td>
-      <td class="num" data-label="Фейсы / GLB">${{fg}}</td>
-    </tr>`;
-  }}).join('');
-}}
-
-// Accuracy scorecard
 function loadLocalScores() {{
   let merged = JSON.parse(JSON.stringify(DATA.scores || {{}}));
   try {{
@@ -1099,6 +994,32 @@ function loadLocalScores() {{
 }}
 let scores = loadLocalScores();
 const cycleOrder = [null, 1, 0.5, 0];
+
+function renderMetricsTable() {{
+  const maxPts = DATA.checklist.length;
+  document.getElementById('metricsBody').innerHTML = DATA.models.map(m => {{
+    const u = m.usage, g = m.geometry;
+    const cw = u.cache_write_5m_tokens + u.cache_write_1h_tokens;
+    const wt = g.parts_count !== null ? `${{g.parts_count}} / ${{g.watertight_count}} WT` : '—';
+    const fg = g.total_faces !== null ? `${{fmt(g.total_faces)}} · ${{g.glb_kb ?? '—'}} KB` : '—';
+    let sc = 0;
+    for (const [id] of DATA.checklist) {{ const v = (scores[m.key] || {{}})[id]; if (typeof v === 'number') sc += v; }}
+    return `<tr>
+      <th>${{m.label}}</th>
+      <td class="num" data-label="Точность"><strong>${{sc}}/${{maxPts}} (${{Math.round(sc/maxPts*100)}}%)</strong></td>
+      <td class="num" data-label="Лимит 5ч / нед." title="${{m.quota_note}}">~${{m.quota_5h_pct}}% / ${{m.quota_wk_pct}}%</td>
+      <td class="num" data-label="Ходы / Tools">${{u.turns}} / ${{u.tool_calls}}</td>
+      <td class="num" data-label="Input (нов.)">${{fmt(u.input_tokens)}}</td>
+      <td class="num" data-label="Cache Write">${{fmt(cw)}}</td>
+      <td class="num" data-label="Cache Read">${{fmt(u.cache_read_tokens)}}</td>
+      <td class="num" data-label="Output">${{fmt(u.output_tokens)}}</td>
+      <td class="num" data-label="Пик контекста">${{fmt(u.peak_context)}}</td>
+      <td class="num" data-label="API $"><strong>$${{u.cost.total.toFixed(4)}}</strong></td>
+      <td class="num" data-label="Детали / WT">${{wt}}</td>
+      <td class="num" data-label="Фейсы / GLB">${{fg}}</td>
+    </tr>`;
+  }}).join('');
+}}
 
 function renderAccuracy() {{
   const tbody = document.getElementById('accuracyBody');
@@ -1138,18 +1059,20 @@ document.getElementById('accuracyBody').addEventListener('click', (e) => {{
   if (next === null) delete scores[mk][id]; else scores[mk][id] = next;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(scores));
   renderAccuracy();
+  renderMetricsTable();
 }});
 document.getElementById('exportScoresBtn').addEventListener('click', async () => {{
   const txt = JSON.stringify(scores, null, 2);
   try {{ await navigator.clipboard.writeText(txt); }} catch {{}}
   const t = document.getElementById('scoreToast');
-  t.textContent = 'JSON оценок скопирован в буфер (можно сохранить в compare/scores.json)';
+  t.textContent = 'JSON оценок скопирован в буфер';
   t.style.display = 'inline-block';
 }});
 document.getElementById('resetScoresBtn').addEventListener('click', () => {{
   localStorage.removeItem(STORAGE_KEY);
   scores = loadLocalScores();
   renderAccuracy();
+  renderMetricsTable();
 }});
 
 renderGallery();
@@ -1172,39 +1095,31 @@ def main() -> None:
         shutil.copy2(ref_src, ASSETS_DIR / "reference.jpg")
 
     orca_states = get_orca_states()
-    now_ts = time.time()
     models_data = []
 
     for key, cfg in PRICING.items():
         log_paths = glob.glob(cfg["log_glob"])
         if cfg["log_kind"] == "claude_jsonl":
             usage = parse_claude_jsonl(log_paths, cfg)
+        elif cfg["log_kind"] == "codex_rollout":
+            usage = parse_codex_rollout(log_paths, cfg)
         else:
             usage = parse_agy_transcript(log_paths, cfg)
 
         st_entry = orca_states.get(cfg["dispatch_id"]) or {}
         state = st_entry.get("state") or ("completed" if cfg["final_dir"].exists() else "unknown")
-        started_at = parse_iso_ts(st_entry.get("startedAt")) or usage.get("first_ts")
-        if state == "working" and started_at:
-            elapsed_s = max(usage["duration_s"], now_ts - started_at)
-        elif usage["duration_s"] > 0:
-            elapsed_s = usage["duration_s"]
-        elif started_at and log_paths:
-            last_mtime = max(os.path.getmtime(p) for p in log_paths)
-            elapsed_s = max(0.0, last_mtime - started_at)
-        else:
-            elapsed_s = 0.0
-
         geom = inspect_bob_model(key, cfg)
         models_data.append({
             "key": key,
             "label": cfg["label"],
             "provider": cfg["provider"],
+            "plan": cfg["plan"],
             "model_id": cfg["model_id"],
             "accent": cfg["accent"],
-            "dispatch_id": cfg["dispatch_id"],
             "state": state,
-            "elapsed_s": round(elapsed_s, 1),
+            "quota_5h_pct": cfg["quota_5h_pct"],
+            "quota_wk_pct": cfg["quota_wk_pct"],
+            "quota_note": cfg["quota_note"],
             "pricing": {k: cfg[k] for k in ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h")},
             "usage": usage,
             "geometry": geom,
@@ -1225,11 +1140,10 @@ def main() -> None:
         u = m["usage"]
         g = m["geometry"]
         print(
-            f"  {m['key']:20s} [{m['state']:9s}] time={fmt_dur(m['elapsed_s']):7s} "
-            f"turns={u['turns']:2d} tools={u['tool_calls']:2d} "
+            f"  {m['key']:20s} [{m['state']:9s}] turns={u['turns']:2d} tools={u['tool_calls']:3d} "
             f"in={u['input_tokens']:6d} cw={u['cache_write_5m_tokens']+u['cache_write_1h_tokens']:6d} "
             f"cr={u['cache_read_tokens']:7d} out={u['output_tokens']:6d} "
-            f"cost=${u['cost']['total']:.4f} parts={g['parts_count']} renders={len(g['renders'])}"
+            f"cost=${u['cost']['total']:.4f} q5h={m['quota_5h_pct']}% parts={g['parts_count']} renders={len(g['renders'])}"
         )
 
 
